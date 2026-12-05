@@ -1,3 +1,7 @@
+import { SideProgress } from './side-progress.jsx'
+import dockProgressStyles from './dock-progress.css'
+import quickActionsStyles from './quick-actions.css'
+import { QuickActions } from './quick-actions.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { forceCollide, forceLink, forceSimulation, forceX, forceY } from 'd3-force'
 import { currentTask, nodesForQuestion, ProgressView } from './progress.jsx'
@@ -33,7 +37,12 @@ async function read(kind, sessionId, signal) {
   url.searchParams.set('sessionId', sessionId)
   const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal })
   const result = await response.json()
-  if (!response.ok || !result.ok) throw new Error(result.error?.message ?? '读取学习数据失败')
+  if (!response.ok || !result.ok) {
+    const error = new Error(result.error?.message ?? '读取学习数据失败')
+    error.studySession = result.studySession === true
+    error.code = result.error?.code
+    throw error
+  }
   return result.data
 }
 
@@ -61,7 +70,7 @@ function useStudy(sessionId) {
       } catch (error) {
         if (active) {
           const message = controller.signal.aborted ? '等待学习数据超时' : error.message
-          setView((previous) => ({ sessionId, data: previous.sessionId === sessionId ? previous.data : undefined, error: message }))
+          setView((previous) => ({ sessionId, data: previous.sessionId === sessionId && error.code !== 'STUDY_SESSION' ? previous.data : undefined, studySession: error.code !== 'STUDY_SESSION' && (error.studySession || (previous.sessionId === sessionId && !!previous.data)), error: message }))
         }
       } finally {
         clearTimeout(deadline)
@@ -287,8 +296,8 @@ function MasteryPanel({ sessionId }) {
   </Panel>
 }
 
-function GraphContent({ data, question }) {
-  const [layer, setLayer] = useState('knowledge')
+function GraphContent({ data, question, initialLayer = 'knowledge' }) {
+  const [layer, setLayer] = useState(initialLayer)
   const [showAll, setShowAll] = useState(false)
   const primaryNodes = useMemo(() => nodesForQuestion(data.graph, question), [data.graph, question])
   const graph = useMemo(() => {
@@ -341,17 +350,19 @@ async function checkSelection({ sessionId, nodeIds, action }) {
 }
 
 function StudyControls({ sessionId, inputActions, useInput }) {
-  const { data, error } = useStudy(sessionId)
+  const { data, error, studySession } = useStudy(sessionId)
   const [graphOpen, setGraphOpen] = useState(false)
+  const [graphMode, setGraphMode] = useState('interactive')
   const [reviewOpen, setReviewOpen] = useState(false)
   const [pauseOpen, setPauseOpen] = useState(false)
   const [position, setPosition] = useState('')
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
+  const [sideVisible, setSideVisible] = useState(false)
   const [confirmed, setConfirmed] = useState(null)
   useEffect(() => { setConfirmed(null); setGraphOpen(false); setReviewOpen(false); setPauseOpen(false); setPosition(''); setNotice('') }, [sessionId])
   useEffect(() => { if (confirmed && data?.rev === confirmed.rev) setConfirmed(null) }, [data?.rev, confirmed])
-  if (!sessionId || (!data && !error)) return null
+  if (!sessionId || (!data && !studySession)) return null
   const progress = confirmed?.progress ?? data?.progress
   const task = progress?.active[0]
     ? { question: progress.active[0].question, mode: 'learn' }
@@ -382,14 +393,22 @@ function StudyControls({ sessionId, inputActions, useInput }) {
     }
   }
 
+  const toolButtons = <div className="poplar-dock-tools" aria-label="学习工具">
+    <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'interactive'} onClick={() => { setGraphOpen(!(graphOpen && graphMode === 'interactive')); setGraphMode('interactive'); setReviewOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />打开图谱</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={reviewOpen} onClick={() => { setReviewOpen(!reviewOpen); setGraphOpen(false); setPauseOpen(false) }}><ToolIcon type="review" />{reviewOpen ? '收起闪卡' : '复习闪卡'}</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'curriculum'} onClick={() => { setGraphMode('curriculum'); setGraphOpen(true); setReviewOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />学科地图</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'question'} disabled={!task || task.mode !== 'learn' || !graph || nodesForQuestion(graph, task.question).length === 0} title={task?.mode === 'retest' ? '复测期间暂不展示本题图谱' : !task ? '开始学习后可查看本题图谱' : graph && nodesForQuestion(graph, task.question).length === 0 ? '本题暂无关联知识节点' : '查看当前题关联知识节点'} onClick={() => { setGraphMode('question'); setGraphOpen(true); setReviewOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />本题图谱</button>
+  </div>
+  const quickActions = progress && <QuickActions progress={progress} inputActions={inputActions} useInput={useInput} />
   return <section className="poplar-controls" aria-label="白杨学习操作">
+    {progress && data && <SideProgress key={sessionId} sessionId={sessionId} progress={progress} projectInfo={{ author: 'yangyang', github: 'https://github.com/Yule-Yonder/dsh-poplar' }} onResume={(item) => checkpoint('resume', item)} pending={pending} tools={toolButtons} quickActions={quickActions} onVisibilityChange={setSideVisible} />}
     {task && <div className="poplar-task-progress"><strong>{task.question}</strong>{task.mode === 'learn' ? '学习中' : '复测中'}
       {task.mode === 'learn' && <span> · {progress.active[0].latestVerdict ? `最近判定：${progress.active[0].latestVerdict.verdict}` : '待判定'}</span>}
     </div>}
     {reviewOpen && <Review key={sessionId} sessionId={sessionId} onClose={() => setReviewOpen(false)} />}
     {graphOpen && graph && <div className="poplar-panel poplar-controls-graph">
       <div className="poplar-dock-panel-header"><div><strong>知识图谱</strong><span>选择知识节点，继续学习或复习</span></div><button type="button" className="poplar-dock-close" aria-label="关闭图谱" onClick={() => setGraphOpen(false)}>×</button></div>
-      <ChatGraphBody graph={graph} sessionId={sessionId} Graph={Knowledge} onStart={checkSelection} inputActions={inputActions} useInput={useInput} />
+      {graphMode === 'interactive' ? <ChatGraphBody graph={graph} sessionId={sessionId} Graph={Knowledge} onStart={checkSelection} inputActions={inputActions} useInput={useInput} /> : graphMode === 'curriculum' || (task?.mode === 'learn' && nodesForQuestion(graph, task.question).length > 0) ? <GraphContent key={`${graphMode}:${task?.question ?? ''}`} data={{ ...data, graph }} question={graphMode === 'question' ? task.question : null} initialLayer={graphMode === 'curriculum' ? 'curriculum' : 'knowledge'} /> : <Empty message="当前没有可展示的学习题目图谱。" />}
     </div>}
     {pauseOpen && task && <form className="poplar-pause" onSubmit={(event) => { event.preventDefault(); checkpoint('pause', task, position.trim()) }}>
       <label>下次从哪里继续？<input value={position} onChange={(event) => setPosition(event.target.value)} maxLength={300} required /></label>
@@ -398,10 +417,8 @@ function StudyControls({ sessionId, inputActions, useInput }) {
     {notice && <p role="status">{notice}</p>}
     {error && <p role="status">{error}</p>}
     <div className="poplar-controls-bar">
-      <div className="poplar-dock-tools" aria-label="学习工具">
-        <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen} onClick={() => { setGraphOpen(!graphOpen); setReviewOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />{graphOpen ? '收起图谱' : '打开图谱'}</button>
-        <button className="poplar-dock-tool" type="button" aria-expanded={reviewOpen} onClick={() => { setReviewOpen(!reviewOpen); setGraphOpen(false); setPauseOpen(false) }}><ToolIcon type="review" />{reviewOpen ? '收起闪卡' : '复习闪卡'}</button>
-      </div>
+      {!sideVisible && toolButtons}
+      {!sideVisible && quickActions}
       {(task || progress?.paused.length > 0) && <div className="poplar-dock-task">
         {task && <><span className="poplar-dock-task-label">{task.mode === 'learn' ? '学习中' : '复测中'} <strong>{task.question}</strong></span><button className="poplar-dock-task-action" type="button" disabled={pending} aria-expanded={pauseOpen} onClick={() => { setPauseOpen(!pauseOpen); setGraphOpen(false); setReviewOpen(false) }}>暂存 {task.question}</button></>}
         {progress?.paused.map((item) => <button className="poplar-dock-task-action" type="button" key={`${item.question}:${item.mode}`} disabled={pending} onClick={() => checkpoint('resume', item)}>恢复 {item.question}</button>)}
@@ -415,7 +432,7 @@ export const inject = ['slots', 'sidebarRightTabs', 'sidebarRight']
 export function apply(ctx) {
   ctx.effect(() => {
     const style = document.createElement('style')
-    style.textContent = `${styles}\n${dockDesign}\n${reviewDesign}\n${masteryStyles}`
+    style.textContent = `${styles}\n${dockDesign}\n${reviewDesign}\n${masteryStyles}\n${dockProgressStyles}\n${quickActionsStyles}`
     document.head.append(style)
     return () => style.remove()
   }, '白杨图谱样式')

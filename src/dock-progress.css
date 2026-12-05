@@ -1,0 +1,107 @@
+.poplar-dock-summary { margin: 0 0 6px; padding: 7px 10px; border: 1px solid var(--dock-border); border-radius: 10px; background: var(--dock-bg); color: var(--dock-muted); font-size: 12px; }
+.poplar-dock-summary-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; }
+.poplar-dock-summary-label { display: inline-flex; align-items: center; gap: 5px; color: var(--dock-text); font-weight: 650; }
+.poplar-dock-summary-label small { color: var(--dock-muted); font-weight: 500; }
+.poplar-brand-tree { width: 18px; height: 18px; color: light-dark(#687f54, #b2c99f); flex: none; }
+.poplar-dock-summary strong { color: var(--dock-text); font-variant-numeric: tabular-nums; }
+.poplar-dock-summary button { margin-left: auto; border: 0; background: transparent; color: var(--dock-text); cursor: pointer; }
+.poplar-dock-summary > small { display: block; margin-top: 5px; }
+.poplar-dock-summary-detail { max-height: min(45vh, 420px); overflow: auto; padding-top: 8px; }
+@media (max-width: 520px) { .poplar-dock-summary-line { gap: 5px 9px; } }
+/* 侧栏与聊天正文保持独立，空间不足时由布局逻辑隐藏。 */
+.poplar-gutter { position:fixed; z-index:20; width:190px; box-sizing:border-box; overflow:auto; border:1px solid #e3e9e0; border-radius:18px; background:#fff; color:#243c33; box-shadow:0 14px 36px rgba(39,65,49,.06); font:12px/1.5 system-ui,"Microsoft YaHei",sans-serif; scrollbar-width:thin; scrollbar-color:#cbd8cb transparent; }
+.poplar-gutter-brand { background:linear-gradient(160deg,#f4f8ee 0%,#edf5ea 62%,#e3efdf 100%); padding:17px 16px 13px; overflow:hidden; }
+.poplar-brand-heading { display:flex; align-items:center; gap:8px; font-size:10px; font-weight:800; letter-spacing:.13em; color:#405d4a; }
+.poplar-brand-heading em { font-style:normal; font-weight:500; color:#8ca18b; }
+.poplar-brand-symbol { display:grid; place-items:center; width:27px; height:27px; border-radius:9px; background:#315c46; color:#edf5e7; font-size:17px; }
+.poplar-brand-title { margin-top:22px; }
+.poplar-brand-title small,.poplar-progress-header small { font-size:9px; letter-spacing:.1em; color:#79907b; }
+.poplar-brand-title h2 { margin:5px 0 7px; font-size:25px; letter-spacing:.08em; line-height:1.2; }
+.poplar-brand-title h2 span { font-size:10px; letter-spacing:0; font-weight:500; color:#79907b; }
+.poplar-brand-title p { margin:0; color:#68806d; font-size:11px; line-height:1.7; }
+.poplar-tree-art { display:block; width:100%; height:96px; color:#659271; margin:4px 0 -1px; }
+.poplar-current { padding:12px; border:1px solid rgba(125,157,124,.2); border-radius:12px; background:rgba(255,255,255,.68); }
+.poplar-section-label { display:flex; justify-content:space-between; align-items:center; color:#78907b; font-size:10px; }
+.poplar-live-dot { width:6px; height:6px; border-radius:50%; background:#8aaf80; }
+.poplar-current strong { display:block; margin-top:6px; font-size:12px; }
+.poplar-current p { margin:4px 0 0; font-size:10px; color:#849487; }
+.poplar-brand-footer { display:flex; justify-content:space-between; margin-top:15px; font-size:8px; letter-spacing:.08em; color:#8da18d; }
+.poplar-gutter-progress { padding:17px 15px 13px; }
+.poplar-progress-header { display:flex; justify-content:space-between; align-items:center; }
+.poplar-progress-header h3 { margin:2px 0 0; font-size:17px; letter-spacing:.02em; }
+.poplar-progress-header > span { display:grid; place-items:center; width:30px; height:30px; border-radius:10px; background:#edf5eb; color:#709577; font-size:18px; }
+.poplar-progress-card { margin-top:15px; padding:12px; border-radius:12px; background:#f3f7f1; }
+.poplar-gutter-count { margin:3px 0 8px; font-size:27px; line-height:1.15; font-weight:700; font-variant-numeric:tabular-nums; }
+.poplar-gutter-count span { font-size:12px; font-weight:400; color:#9baaa0; }
+.poplar-gutter-count b { float:right; padding-top:10px; font-size:10px; color:#709479; }
+.poplar-meter { height:5px; border-radius:9px; background:#dfe9dc; overflow:hidden; }
+.poplar-meter i { display:block; height:100%; border-radius:inherit; background:#6a9a73; }
+.poplar-section-title { display:flex; align-items:baseline; justify-content:space-between; margin-top:17px; }
+.poplar-section-title strong { font-size:11px; }.poplar-section-title span { font-size:9px; color:#99a99c; }
+.poplar-gutter-days { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:10px; }
+.poplar-gutter-days div { display:grid; gap:4px; text-align:center; }.poplar-gutter-days small { color:#91a093; font-size:9px; }
+.poplar-gutter-days i { height:9px; border-radius:3px; background:#edf1eb; }.poplar-gutter-days i[data-on="true"] { background:#6f9f79; }.poplar-gutter-days i:last-child[data-on="true"] { background:#c9a773; }
+.poplar-day-legend { display:flex; gap:10px; margin-top:8px; font-size:9px; color:#95a397; }.poplar-day-legend i { display:inline-block; width:6px; height:6px; border-radius:2px; background:#6f9f79; }.poplar-day-legend span:last-child i { background:#c9a773; }
+.poplar-domain-title { padding-top:12px; border-top:1px solid #eef1ec; }
+.poplar-gutter-domain { display:flex; justify-content:space-between; gap:5px; padding-top:7px; font-size:10px; color:#607568; }.poplar-gutter-domain span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.poplar-gutter-domain b { white-space:nowrap; color:#466b51; }.poplar-gutter-domain em { font-style:normal; font-weight:400; color:#a1aea1; }
+.poplar-data-note { margin:12px 0 0; color:#9ca99b; font-size:9px; }
+
+.poplar-gutter-compact .poplar-tree-art { height:55px; }
+.poplar-gutter-progress.poplar-gutter-compact .poplar-domain-title, .poplar-gutter-progress.poplar-gutter-compact .poplar-gutter-domain { display:none; }
+
+/* 两侧使用聊天正文之外的完整留白，窄窗口仍由测量逻辑回退。 */
+.poplar-gutter { min-width:190px; }
+.poplar-gutter-brand { display:flex; flex-direction:column; padding:22px; overflow:auto; }
+.poplar-brand-title { margin-top:clamp(22px, 5vh, 64px); }
+.poplar-tree-art { flex:1 1 120px; min-height:55px; max-height:240px; margin:14px 0; }
+.poplar-current { padding:16px; }
+.poplar-brand-footer { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:auto; padding-top:24px; }
+.poplar-brand-footer div { border-top:1px solid #cbdccb; padding-top:10px; min-width:0; }
+.poplar-brand-footer small,.poplar-brand-footer strong { display:block; font-size:10px; letter-spacing:0; }
+.poplar-brand-footer strong { margin-top:5px; color:#56735e; overflow-wrap:anywhere; }
+.poplar-brand-footer p { grid-column:1/-1; margin:12px 0 0; font-size:10px; color:#7f9683; }
+.poplar-gutter-progress { padding:22px; }
+.poplar-today { margin-top:18px; padding:15px; border-radius:12px; background:#f7f8f4; }
+.poplar-today-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+.poplar-today-grid div { display:flex; align-items:baseline; gap:7px; }
+.poplar-today-grid b { font-size:21px; color:#385d45; font-variant-numeric:tabular-nums; }
+.poplar-today-grid small,.poplar-today p { color:#819486; font-size:10px; }
+.poplar-today p { margin:8px 0 0; }
+.poplar-gutter-progress.poplar-gutter-compact .poplar-today { padding:9px; margin-top:10px; }
+.poplar-gutter-brand.poplar-gutter-compact .poplar-brand-footer { padding-top:10px; gap:6px; }
+
+.poplar-brand-footer a { display:block; margin-top:5px; color:#315c46; font-size:10px; letter-spacing:0; text-decoration:underline; overflow-wrap:anywhere; }
+.poplar-brand-footer .poplar-version { grid-column:1/-1; }
+.poplar-version button { border:0; padding:0; margin-top:6px; background:none; color:#315c46; font-size:10px; cursor:pointer; text-decoration:underline; }
+.poplar-version p { margin:5px 0 0; overflow-wrap:anywhere; }
+
+.poplar-toolbox { padding:14px; margin-bottom:20px; border:1px solid #e3ebe0; border-radius:14px; background:linear-gradient(135deg,#f4f8f1,#fff); }
+.poplar-toolbox-title { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+.poplar-toolbox-title strong { font-size:12px; color:#294b38; }
+.poplar-toolbox-title span { font-size:9px; color:#869b88; }
+.poplar-toolbox .poplar-dock-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.poplar-toolbox .poplar-dock-tool { display:flex; align-items:center; justify-content:center; gap:5px; min-width:0; padding:9px 5px; border:1px solid #dce8da; border-radius:9px; background:#fff; color:#385b43; font:600 11px/1.3 system-ui,"Microsoft YaHei",sans-serif; cursor:pointer; }
+.poplar-toolbox .poplar-dock-tool:hover,.poplar-toolbox .poplar-dock-tool[aria-expanded="true"] { background:#e9f2e7; border-color:#b9d0b8; }
+.poplar-toolbox .poplar-tool-icon { width:15px; height:15px; flex:none; }
+
+.poplar-next-tasks { margin-top:16px; padding-top:1px; border-top:1px solid #eef1ec; }
+.poplar-next-task { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:10px 0; border-bottom:1px solid #edf1eb; }
+.poplar-next-task > div { min-width:0; }
+.poplar-next-task strong { color:#355943; font-size:11px; }
+.poplar-next-task small { margin-left:7px; color:#84988a; font-size:10px; }
+.poplar-next-task p,.poplar-next-empty,.poplar-next-notice { margin:5px 0 0; color:#718678; font-size:10px; overflow-wrap:anywhere; }
+.poplar-next-task button { flex:none; border:0; border-radius:7px; padding:5px 7px; background:#edf5eb; color:#426d50; cursor:pointer; font-size:10px; }
+.poplar-next-task button:disabled { opacity:.55; cursor:default; }
+.poplar-next-tasks summary { padding:8px 0; color:#567b60; font-size:10px; cursor:pointer; }
+
+.poplar-growth-info { margin:0 0 12px; padding:0 3px; color:#69836e; font-size:10px; }
+.poplar-growth-info span,.poplar-growth-info strong { display:block; }
+.poplar-growth-info strong { margin-top:4px; font-weight:500; color:#456a50; }
+.poplar-continue { margin-top:10px; padding:6px 9px; border:1px solid #c8dcc9; border-radius:8px; background:#f7fbf5; color:#315c46; font:inherit; cursor:pointer; }
+.poplar-continue:hover { background:#e7f1e4; }
+.poplar-continue:focus-visible { outline:2px solid #668e70; outline-offset:2px; }
+
+/* 阶段变化时轻柔生长一次，静止状态不持续晃动。 */
+.poplar-tree-growth { transform-origin: 80px 137px; animation: poplar-sprout .75s ease-out both; }
+@keyframes poplar-sprout { from { opacity: .3; transform: scale(.86); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .poplar-tree-growth { animation: none; } }

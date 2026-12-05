@@ -157,3 +157,25 @@ test('浏览器断开后取消正在执行的命令，不再写回响应或重�
   assert.equal(response.listenerCount('close'), 0)
   assert.deepEqual(commands().map(({ command }) => command), ['question_pause'])
 })
+
+test('学习库引擎故障与非学习库会话可区分', async () => {
+  const routes = createStudyRoutes({
+    connection: { requestRejection: () => undefined },
+    resolveRoot: (session) => { if (session === 'other') throw Object.assign(new Error(), { name: 'SessionError' }); return resolve('学习库') },
+    runAt: () => ({ ok: false, error: { code: 'ENGINE_TIMEOUT', message: '引擎超时' } }),
+  })
+  const route = routes.find(item => item.path === '/study/api/rev')
+  async function query(session) {
+    const request = new EventEmitter()
+    request.method = 'GET'; request.url = `/study/api/rev?sessionId=${session}`
+    const response = new EventEmitter()
+    response.writeHead = status => { response.status = status }
+    response.end = body => { response.payload = JSON.parse(body) }
+    await route.handler(request, response)
+    return response.payload
+  }
+  assert.equal((await query('study')).studySession, true)
+  const other = await query('other')
+  assert.equal(other.error.code, 'STUDY_SESSION')
+  assert.notEqual(other.studySession, true)
+})

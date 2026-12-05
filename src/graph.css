@@ -232,3 +232,11 @@
 .poplar-viewer:fullscreen .poplar-viewer-footer, .poplar-viewer-fallback .poplar-viewer-footer { flex: 0 1 auto; min-height: 0; max-height: 45vh; overflow: auto; }
 .poplar-viewer:fullscreen .poplar-curriculum, .poplar-viewer-fallback .poplar-curriculum { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
 @media (max-width: 480px) { .poplar-dock-task { margin-left: 0; } .poplar-controls-graph { padding: 10px; } }
+
+.poplar-activity { background: var(--poplar-canvas); }
+.poplar-activity-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 12px; }
+.poplar-activity-day { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.poplar-activity-day small { font-size: 10px; color: var(--poplar-muted); white-space: nowrap; }
+.poplar-activity-day span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--poplar-paper); color: var(--poplar-muted); font-size: 11px; }
+.poplar-activity-day span[data-active='true'] { background: var(--poplar-accent); color: var(--poplar-paper); font-weight: 700; }
+.poplar-activity p { font-size: 11px; }

@@ -241,6 +241,7 @@ class EventType(Vocab):
     QUESTION_PASS_NONCORE = "question.pass_noncore"
     # 图谱
     GRAPH_NODE_CREATE = "graph.node_create"
+    GRAPH_NODE_REMOVE = "graph.node_remove"
     GRAPH_BIND = "graph.bind"
     GRAPH_NODE_UPDATE = "graph.node_update"
     GRAPH_EDGE_ADD = "graph.edge_add"
@@ -278,6 +279,7 @@ _EVENT_LABELS = {
     EventType.QUESTION_ATTRIBUTION: "归因",
     EventType.QUESTION_PASS_NONCORE: "非核心题留痕",
     EventType.GRAPH_NODE_CREATE: "建节点",
+    EventType.GRAPH_NODE_REMOVE: "移除节点",
     EventType.GRAPH_BIND: "绑题",
     EventType.GRAPH_NODE_UPDATE: "补全",
     EventType.GRAPH_EDGE_ADD: "加边",

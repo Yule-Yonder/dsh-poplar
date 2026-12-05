@@ -344,3 +344,19 @@ def test_proposal_input_checks() -> None:
     with pytest.raises(EngineError) as caught:
         curriculum.drop_proposal(base, "nope")
     assert caught.value.code == "NOT_FOUND"
+
+
+def test_proposal_can_remove_core_claim_and_mapping():
+    old = good_map()
+    new = curriculum.add_proposal(old, proposal({"remove_core_questions": ["DB-06"], "unmap": ["DB-06"], "remove_nodes": [ROW]}))
+    changed, _ = curriculum.apply_proposal(new, "p1")
+    assert "DB-06" not in changed["sections"]["mysql"]["core_questions"]
+    assert "DB-06" not in changed["sections"]["mysql"]["question_map"]
+    assert ROW not in [node["id"] for node in changed["sections"]["mysql"]["nodes"]]
+    assert "DB-06" in old["sections"]["mysql"]["core_questions"]
+
+
+def test_proposal_rejects_removing_unclaimed_core():
+    new = curriculum.add_proposal(good_map(), proposal({"remove_core_questions": ["DB-99"]}))
+    with pytest.raises(EngineError):
+        curriculum.apply_proposal(new, "p1")

@@ -51,7 +51,7 @@ MAP_SCHEMA = 1
 
 #: 变更提案可以改动的六类内容。
 PROPOSAL_FIELDS: tuple[str, ...] = (
-    "add_nodes", "remove_nodes", "map", "unmap", "add_dependencies", "remove_dependencies",
+    "add_nodes", "remove_nodes", "map", "unmap", "add_dependencies", "remove_dependencies", "remove_core_questions",
 )
 
 HOW_TO_FIX = {
@@ -378,7 +378,7 @@ def check_proposal(proposal: object) -> dict[str, Any]:
     unknown = sorted(set(changes) - set(PROPOSAL_FIELDS))
     if unknown:
         raise _invalid(f"变更提案里有不认识的改动：{', '.join(unknown)}", fields=unknown)
-    for field in ("remove_nodes", "unmap", "add_dependencies", "remove_dependencies"):
+    for field in ("remove_nodes", "unmap", "add_dependencies", "remove_dependencies", "remove_core_questions"):
         if field in changes and not isinstance(changes[field], list):
             raise _invalid(f"变更提案的 {field} 必须是一个列表", proposal=proposal_id, field=field)
     if "map" in changes and not isinstance(changes["map"], dict):
@@ -386,6 +386,8 @@ def check_proposal(proposal: object) -> dict[str, Any]:
     clean: dict[str, Any] = {}
     if "remove_nodes" in changes:
         clean["remove_nodes"] = id_list(changes["remove_nodes"], "要删的机制节点", code=Code.MAP_INVALID)
+    if "remove_core_questions" in changes:
+        clean["remove_core_questions"] = id_list(changes["remove_core_questions"], "要取消认领的核心题", code=Code.MAP_INVALID)
     if "unmap" in changes:
         clean["unmap"] = [text(question, "要解除映射的题号", code=Code.MAP_INVALID) for question in changes["unmap"]]
     if "map" in changes:
@@ -427,6 +429,10 @@ def _apply_changes(section: dict[str, Any], changes: dict[str, Any]) -> dict[str
     顺序是先解除、再写入；节点最后才删，而且不能删还被引用着的。
     """
     updated = copy.deepcopy(section)
+    for question in changes.get("remove_core_questions") or []:
+        if question not in updated["core_questions"]:
+            raise _invalid("要取消认领的核心题不存在", question=question)
+        updated["core_questions"].remove(question)
     for question in changes.get("unmap") or []:
         updated["question_map"].pop(question, None)
     for question, node_ids in (changes.get("map") or {}).items():

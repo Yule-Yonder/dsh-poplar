@@ -47,7 +47,7 @@ def test_event_types_cover_the_five_groups() -> None:
         "question.begin", "question.verdict", "question.hint", "question.close",
         "question.retest", "question.revert", "question.attribution", "question.pass_noncore",
         "question.pause", "question.resume",
-        "graph.node_create", "graph.bind", "graph.node_update", "graph.edge_add", "graph.edge_remove",
+        "graph.node_create", "graph.node_remove", "graph.bind", "graph.node_update", "graph.edge_add", "graph.edge_remove",
         "graph.breakpoint_add", "graph.breakpoint_clear", "graph.exempt",
         # 地图的内容随事件走，所以比主文档多三条：初始化、提案、撤回提案
         "map.initialize", "map.submit", "map.discussed", "map.reviewed", "map.confirmed",
@@ -57,7 +57,7 @@ def test_event_types_cover_the_five_groups() -> None:
     ):
         assert expected in types
         assert vocab.event_label(expected) not in ("", expected)
-    assert len(types) == len(set(types)) == 31
+    assert len(types) == len(set(types)) == 32
 
 
 def test_values_are_plain_strings_in_json() -> None:

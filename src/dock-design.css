@@ -1,13 +1,17 @@
 /* 学习入口采用温润纸色，不更改宿主输入框样式。 */
 .poplar-controls {
+  width: min(100%, 1100px);
+  box-sizing: border-box;
+  margin-inline: auto;
   --dock-text: light-dark(#303b2e, #e8eee4);
   --dock-muted: light-dark(#667260, #bbc9b7);
   --dock-border: light-dark(#e5dece, #4c584a);
   --dock-bg: light-dark(#fffdf7, #222c25);
   --dock-soft: light-dark(#f3f0e5, #303b31);
 }
-.poplar-controls-bar { gap: 6px 14px; }
-.poplar-dock-tool { border-radius: 7px; font-weight: 550; color: var(--dock-muted); }
+.poplar-controls-bar { gap: 6px 14px; min-height: 0; margin: 6px 0 8px; }
+.poplar-controls .poplar-dock-tools { gap: 8px; }
+.poplar-controls .poplar-dock-tool { min-height: 32px; padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-bg); box-shadow: 0 1px 3px #253f2810; }
 .poplar-dock-tool:hover, .poplar-dock-tool[aria-expanded='true'] { color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-soft); }
 .poplar-tool-icon { color: light-dark(#647c4e, #b2c99f); }
 .poplar-dock-task-label { border: 1px solid var(--dock-border); background: var(--dock-soft); }
@@ -16,3 +20,25 @@
 .poplar-pause { padding: 12px; border: 1px solid var(--dock-border); border-radius: 9px; background: var(--dock-bg); }
 .poplar-pause input { border-color: var(--dock-border); background: light-dark(#fffdf9, #28352b); }
 .poplar-controls :where(button, input):focus-visible { outline-color: light-dark(#607a4e, #c5ddb4); }
+
+/* 详情浮层不挤压输入框和对话，底部摘要始终保留。 */
+.poplar-controls .poplar-dock-summary { position: relative; padding: 7px 12px; border-radius: 10px; background: linear-gradient(110deg, light-dark(#f3f7ef, #27372b), var(--dock-bg) 65%); }
+.poplar-controls .poplar-dock-summary-line { gap: 8px 20px; }
+.poplar-controls .poplar-dock-summary-label { gap: 7px; font-size: 13px; letter-spacing: .04em; }
+.poplar-controls .poplar-dock-summary-label small { font-size: 10px; letter-spacing: .03em; }
+.poplar-controls .poplar-brand-tree { width: 22px; height: 22px; padding: 4px; box-sizing: content-box; border-radius: 9px; background: light-dark(#e4eee0, #354b38); }
+.poplar-controls .poplar-dock-metric { display: flex; align-items: baseline; gap: 6px; color: var(--dock-muted); font-size: 11px; }
+.poplar-controls .poplar-dock-metric strong { font-size: 12px; }
+.poplar-controls .poplar-dock-metric i { color: var(--dock-muted); font-style: normal; font-weight: 400; }
+.poplar-controls .poplar-dock-summary-line > button { padding: 6px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: light-dark(#506b4d, #c1d8ba); font-size: 12px; font-weight: 600; }
+.poplar-controls .poplar-dock-summary-line > button:hover, .poplar-controls .poplar-dock-summary-line > button[aria-expanded='true'] { border-color: var(--dock-border); background: var(--dock-soft); }
+.poplar-controls .poplar-dock-summary-line > button span { margin-left: 3px; }
+.poplar-controls .poplar-dock-summary-detail button { margin-left: 0; }
+.poplar-controls .poplar-dock-summary-detail { position: fixed; z-index: 10000; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); max-height: min(75vh, 640px); box-sizing: border-box; overflow: auto; padding: 16px; border: 1px solid var(--dock-border); border-radius: 14px; background: var(--dock-bg); color: var(--dock-text); box-shadow: 0 14px 40px #20352440; }
+.poplar-detail-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.poplar-detail-heading button { border: 0; border-radius: 7px; padding: 6px 9px; background: var(--dock-soft); color: var(--dock-text); cursor: pointer; }
+.poplar-controls .poplar-dock-summary-detail .poplar-progress-section { margin-top: 10px; }
+.poplar-controls .poplar-dock-summary-detail .poplar-progress-section:first-child { margin-top: 0; }
+.poplar-controls .poplar-dock-summary-detail :is(.poplar-progress-section, .poplar-next) { padding: 12px; border: 1px solid var(--dock-border); border-radius: 10px; }
+.poplar-controls .poplar-dock-summary-detail .poplar-activity-grid { margin-top: 8px; }
+@media (max-width: 560px) { .poplar-controls .poplar-dock-summary-line { gap: 6px 12px; } .poplar-controls .poplar-dock-summary-label small { display: none; } }

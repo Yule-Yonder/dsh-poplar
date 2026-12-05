@@ -1,0 +1,9 @@
+.poplar-quick-actions { padding: 14px; margin: 0 0 18px; border: 1px solid #e1eade; border-radius: 14px; background: #f8faf6; color: #294b38; }
+.poplar-quick-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.poplar-quick-heading strong { font-size: 12px; }
+.poplar-quick-heading small { color: #819787; font-size: 9px; }
+.poplar-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-top: 10px; }
+.poplar-quick-grid button { border: 1px solid #dce8da; border-radius: 9px; padding: 9px 4px; background: #fff; color: #385b43; font: 600 11px/1.3 system-ui, 'Microsoft YaHei', sans-serif; cursor: pointer; }
+.poplar-quick-grid button:hover { background: #e9f2e7; }
+.poplar-quick-actions p { margin: 8px 0 0; font-size: 10px; color: #58725d; }
+.poplar-quick-subtitle { margin-top: 13px; color: #819787; font-size: 10px; }

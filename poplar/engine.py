@@ -771,6 +771,12 @@ class Engine:
         state = self._commit([self.journal.make(EventType.GRAPH_NODE_CREATE, {"node": dict(node)})])
         return {"node": self._node_view(state, node_id)}
 
+    def node_remove(self, node_id: str) -> dict[str, Any]:
+        """移除未被学习记录引用的节点及其关系，历史事件保持完整。"""
+        node_id = identifier(node_id, "节点标识")
+        state = self._commit([self.journal.make(EventType.GRAPH_NODE_REMOVE, {"node": node_id})])
+        return {"removed": node_id, "nodes": len(state["nodes"])}
+
     def node_update(self, node_id: str, **fields: Any) -> dict[str, Any]:
         node_id = identifier(node_id, "节点标识")
         state = self._commit([self.journal.make(EventType.GRAPH_NODE_UPDATE, {"node": node_id, **fields})])

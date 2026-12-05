@@ -831,6 +831,17 @@ def _on_bind(state: dict[str, Any], event: Event) -> None:
     _bind(state, question, snapshot, event)
 
 
+def _on_node_remove(state: dict[str, Any], event: Event) -> None:
+    node = _node(state, event.data.get("node"))
+    node_id = node["id"]
+    if any(node_id in q.get("nodes", []) for q in state["questions"].values()) or any(
+        card.get("node") == node_id for card in state["cards"].values()
+    ):
+        raise EngineError(Code.BAD_EVENT, "节点仍被题目或卡片引用，不能移除", node=node_id)
+    state["edges"] = [e for e in state["edges"] if node_id not in (e["from"], e["to"])]
+    del state["nodes"][node_id]
+
+
 def _on_node_update(state: dict[str, Any], event: Event) -> None:
     data = event.data
     node = _node(state, data.get("node"))
@@ -1222,6 +1233,7 @@ _HANDLERS = {
     EventType.QUESTION_ATTRIBUTION: _on_attribution,
     EventType.QUESTION_PASS_NONCORE: _on_pass_noncore,
     EventType.GRAPH_NODE_CREATE: _on_node_create,
+    EventType.GRAPH_NODE_REMOVE: _on_node_remove,
     EventType.GRAPH_BIND: _on_bind,
     EventType.GRAPH_NODE_UPDATE: _on_node_update,
     EventType.GRAPH_EDGE_ADD: _on_edge_add,

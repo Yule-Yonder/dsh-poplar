@@ -58,6 +58,22 @@ def events(study) -> int:
     return len(jsonio.read_jsonl(study / "events.jsonl"))
 
 
+def test_remove_graph_node_preserves_history_and_rejects_references(study):
+    engine = on(study)
+    engine.node_create({"id": "甲", "name": "甲", "domain": STORAGE})
+    engine.node_create({"id": "乙", "name": "乙", "domain": STORAGE})
+    engine.edge_add("甲", "乙", "因果")
+    engine.node_remove("甲")
+    assert "甲" not in engine.state()["nodes"]
+    assert engine.state()["edges"] == []
+    assert jsonio.read_jsonl(study / "events.jsonl")[-1]["type"] == "graph.node_remove"
+    engine.card_add("乙", source="误区", front="问题", back="答案")
+    before = events(study)
+    with pytest.raises(EngineError):
+        engine.node_remove("乙")
+    assert events(study) == before
+
+
 def complete_map(study) -> Engine:
     engine = on(study, "2026-11-20")
     engine.map_initialize()

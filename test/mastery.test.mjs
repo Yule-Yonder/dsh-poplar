@@ -39,3 +39,23 @@ test('限制历史数量并在日志损坏时提示', async () => {
     assert.ok((await readMastery(dir, {})).historyError)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
+
+test('学习足迹只记录开始、闭环和复习事件', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'poplar-activity-'))
+  try {
+    const types = ['question.begin', 'question.verdict', 'question.close', 'question.retest', 'srs.grade']
+    await writeFile(join(dir, 'events.jsonl'), types.map(type => JSON.stringify({ day: '2026-12-06', type, data: type === 'question.retest' ? { verdicts: [{ verdict: '正确' }] } : {} })).join('\n') + '\n')
+    const result = await readMastery(dir, {})
+    assert.deepEqual(result.activity.map(item => item.type), ['question.begin', 'question.close', 'question.retest', 'srs.grade'])
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+
+test('复测顺延或空操作不算复习', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'poplar-activity-defer-'))
+  try {
+    const events = [{ defer: true, verdicts: [] }, { verdicts: [] }, { done: true, verdicts: [] }, { verdicts: [{ verdict: '正确' }] }]
+    await writeFile(join(dir, 'events.jsonl'), events.map(data => JSON.stringify({ day: '2026-12-06', type: 'question.retest', data })).join('\n') + '\n')
+    assert.equal((await readMastery(dir, {})).activity.length, 2)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
