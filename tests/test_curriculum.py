@@ -360,3 +360,15 @@ def test_proposal_rejects_removing_unclaimed_core():
     new = curriculum.add_proposal(good_map(), proposal({"remove_core_questions": ["DB-99"]}))
     with pytest.raises(EngineError):
         curriculum.apply_proposal(new, "p1")
+
+
+def test_proposal_adds_core_claim_and_mapping_without_mutating_original():
+    old = good_map()
+    proposed = curriculum.add_proposal(old, proposal({"add_core_questions": ["DB-10", "DB-10"], "map": {"DB-10": [ROW]}}))
+    changed, _ = curriculum.apply_proposal(proposed, "p1")
+    assert changed["sections"]["mysql"]["core_questions"].count("DB-10") == 1
+    assert changed["sections"]["mysql"]["question_map"]["DB-10"] == [ROW]
+    assert "DB-10" not in old["sections"]["mysql"]["core_questions"]
+    duplicate = curriculum.add_proposal(old, proposal({"add_core_questions": ["DB-06"]}))
+    with pytest.raises(EngineError):
+        curriculum.apply_proposal(duplicate, "p1")

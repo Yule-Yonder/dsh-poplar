@@ -414,7 +414,7 @@ class Engine:
             "pending_changes": len(state["proposals"]),
         }
 
-    def pick(self, domain: str | None = None) -> dict[str, Any]:
+    def pick(self, domain: str | None = None, section_id: str | None = None) -> dict[str, Any]:
         """下一道可出的核心题。只挑选，不把关：把关在开始的时候做。
 
         按题库的顺序取第一道还没学的核心题。同领域有题正在重学时，那个领域的题先跳过：
@@ -422,6 +422,14 @@ class Engine:
         """
         state = self.state()
         bank = self.bank()
+        curriculum_map = curriculum.map_of(state)
+        section_questions = None
+        if section_id is not None:
+            section_id = identifier(section_id, "子领域标识", code=Code.MAP_INVALID)
+            section = curriculum_map["sections"].get(section_id)
+            if section is None:
+                raise EngineError(Code.NOT_FOUND, f"子领域 {section_id} 不存在", section=section_id)
+            section_questions = set(section.get("core_questions", []))
         blocked = sorted({
             question["domain"] for question in state["questions"].values()
             if question["relearning"] and question["status"] == QuestionStatus.ACTIVE
@@ -429,6 +437,8 @@ class Engine:
         candidates: list[str] = []
         for question_id, entry in bank.get("questions", {}).items():
             if entry.get("tier") != Tier.CORE:
+                continue
+            if section_questions is not None and question_id not in section_questions:
                 continue
             if state["questions"].get(question_id, {}).get("status", QuestionStatus.UNLEARNED) != QuestionStatus.UNLEARNED:
                 continue
@@ -440,12 +450,16 @@ class Engine:
         if not candidates:
             # 阻断记录里存的是领域名；调用方可能按名字也可能按标识来筛，两种都认。
             blocked_ids = {entry.get("domain_id") for entry in bank.get("questions", {}).values() if entry.get("domain") in blocked}
-            if blocked and (domain is None or domain in blocked or domain in blocked_ids):
+            section_blocked = section_questions is None or any(
+                entry.get("domain") in blocked and question_id in section_questions
+                for question_id, entry in bank.get("questions", {}).items()
+            )
+            if blocked and section_blocked and (domain is None or domain in blocked or domain in blocked_ids):
                 return {"question": None, "reason": f"「{'、'.join(blocked)}」有题正在重学，闭环之前不能开新题", "blocked_domains": blocked}
-            return {"question": None, "reason": "这个领域没有可出的核心题了" if domain else "没有可出的核心题了", "blocked_domains": blocked}
+            reason = "这个专题没有可出的核心题了" if section_id else ("这个领域没有可出的核心题了" if domain else "没有可出的核心题了")
+            return {"question": None, "reason": reason, "blocked_domains": blocked}
         question_id = candidates[0]
         entry = bank["questions"][question_id]
-        curriculum_map = curriculum.map_of(state)
         return {
             "question": question_id,
             "title": entry.get("title", ""),

@@ -265,6 +265,16 @@ def test_begin_refuses_unknown_and_non_core_questions(study) -> None:
     assert events(study) == MAP_EVENTS
 
 
+def test_pick_by_section_respects_domain_and_unknown_section(study) -> None:
+    engine = complete_map(study)
+    result = engine.pick(section_id="tcp")
+    assert result["question"] == "NW-01"
+    assert "gates" in result
+    assert engine.pick(domain="d2", section_id="tcp")["question"] is None
+    with pytest.raises(EngineError):
+        engine.pick(section_id="不存在")
+
+
 def test_pick_follows_bank_order_and_domain(study) -> None:
     complete_map(study)
     engine = on(study)
@@ -582,6 +592,21 @@ def test_confirmed_map_change_accepts_noncore_but_rejects_unknown(study) -> None
     with pytest.raises(EngineError) as caught:
         engine.map_change_confirm("unknown")
     assert caught.value.code == "MAP_INVALID"
+
+
+def test_confirmed_map_add_core_validates_bank_and_other_sections(study) -> None:
+    engine = complete_map(study)
+    bank = jsonio.read_json(study / "bank.json")
+    bank["questions"]["DB-10"] = {**bank["questions"]["DB-06"], "title": "新核心题"}
+    jsonio.write_json(study / "bank.json", bank)
+    engine.map_propose({"id": "add", "section": "mysql", "summary": "新增核心题", "changes": {"add_core_questions": ["DB-10"], "map": {"DB-10": [ROW]}}})
+    assert engine.map_change_confirm("add")["map"]["complete"] is True
+    assert "DB-10" in on(study).map_section("mysql")["content"]["core_questions"]
+    for key, question in (("unknown", "XX-99"), ("duplicate", "NW-01"), ("noncore", "DB-09")):
+        engine.map_propose({"id": key, "section": "mysql", "summary": "无效核心题", "changes": {"add_core_questions": [question], "map": {question: [ROW]}}})
+        with pytest.raises(EngineError):
+            engine.map_change_confirm(key)
+        engine.map_drop_proposal(key)
 
 
 def test_duplicate_core_claim_blocks_each_section_confirmation(study) -> None:
