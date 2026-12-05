@@ -1,0 +1,11 @@
+.poplar-verdict { margin: 8px 0; padding: 13px 15px; border: 1px solid light-dark(#e2dfcf, #505748); border-radius: 12px; background: light-dark(#fffdf7, #252e25); color: light-dark(#302f26, #eeeade); font-size: 13px; }
+.poplar-verdict-header, .poplar-verdict-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.poplar-verdict-header { justify-content: space-between; margin-bottom: 7px; }
+.poplar-verdict-header span, .poplar-verdict-row span { color: light-dark(#706e60, #c0beb0); font-size: 12px; }
+.poplar-verdict-row { padding-top: 6px; }
+.poplar-verdict-row strong { padding: 3px 7px; border-radius: 6px; background: light-dark(#eef0e1, #3a4630); }
+.poplar-verdict-row strong[data-verdict='部分正确'] { background: light-dark(#faf1dc, #4b402b); }
+.poplar-verdict-row strong[data-verdict='错误'] { background: light-dark(#f9e9e3, #51382f); }
+.poplar-verdict-row p { margin: 6px 0 0; line-height: 1.55; white-space: pre-wrap; }
+.poplar-task-progress { margin: 0 0 7px; padding: 8px 11px; border-left: 3px solid light-dark(#798757, #bacb9b); background: light-dark(#f7f4e9, #30372c); border-radius: 7px; color: light-dark(#383c2e, #e9ecdf); font-size: 12px; }
+.poplar-task-progress strong { margin-right: 8px; }

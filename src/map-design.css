@@ -1,0 +1,98 @@
+/* 图谱以画布为主，选择和缩放控件保持紧凑。 */
+.poplar-chat-graph.poplar-panel {
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 8px 24px light-dark(#213c2b0d, #0002);
+}
+.poplar-chat-graph > summary { font-size: 13px; letter-spacing: .01em; }
+.poplar-chat-view { margin: 0 0 8px; font-size: 11px; }
+.poplar-chat-view small {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--poplar-accent-soft);
+  color: var(--poplar-accent);
+  font-weight: 600;
+}
+.poplar-chat-view .poplar-action { padding: 5px 9px; font-size: 11px; }
+.poplar-chat-canvas { border-radius: 13px; }
+.poplar-chat-actions {
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 11px 12px;
+  margin-top: 10px;
+  border: 1px solid var(--poplar-border);
+  border-radius: 11px;
+  background: var(--poplar-canvas);
+}
+.poplar-map-selection { font-size: 12px; line-height: 1.4; }
+.poplar-map-action-group { display: flex; gap: 6px; margin-left: auto; }
+.poplar-map-action-group .poplar-action { min-width: 58px; padding: 7px 12px; font-weight: 600; }
+.poplar-map-action-group .poplar-action:disabled { opacity: .5; cursor: default; }
+.poplar-chat-candidates fieldset {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--poplar-paper);
+}
+.poplar-chat-candidates legend { padding: 0 5px; color: var(--poplar-muted); font-size: 11px; }
+.poplar-chat-candidates label { padding: 8px 4px; border-radius: 6px; cursor: pointer; }
+.poplar-chat-candidates label:hover { background: var(--poplar-accent-soft); }
+.poplar-chat-candidates .poplar-action-primary { margin-top: 9px; }
+.poplar-viewer-toolbar { gap: 3px; }
+.poplar-viewer-toolbar .poplar-action { min-height: 30px; border-radius: 7px; }
+.poplar-viewer .poplar-chart { background-color: var(--poplar-canvas); }
+.poplar-viewer .poplar-node { transition: box-shadow .15s ease, border-color .15s ease; }
+.poplar-viewer .poplar-node[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--node-line), 0 4px 12px light-dark(#254a3222, #0004); }
+.poplar-curriculum { gap: 10px; }
+.poplar-curriculum section { border-radius: 12px; }
+.poplar-curriculum :is(summary, .poplar-map-section) { line-height: 1.5; }
+@media (max-width: 480px) {
+  .poplar-chat-actions { align-items: start; }
+  .poplar-map-action-group { margin-left: 0; }
+  .poplar-chat-candidates label { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .poplar-viewer .poplar-node { transition: none; } }
+
+/* 研习手记：以暖纸色衬托内容，保留领域与状态的辨识。 */
+.poplar-viewer.poplar-panel, .poplar-chat-graph.poplar-panel, .poplar-controls-graph.poplar-panel {
+  --poplar-text: light-dark(#302f26, #efece0);
+  --poplar-muted: light-dark(#6a6959, #bdbba9);
+  --poplar-paper: light-dark(#fffcf4, #272b24);
+  --poplar-canvas: light-dark(#f4f0e5, #30362b);
+  --poplar-border: light-dark(#e3ddcc, #505445);
+  --poplar-accent: light-dark(#576b37, #c2d29a);
+  --poplar-accent-soft: light-dark(#e9edda, #3a4630);
+}
+.poplar-chat-graph.poplar-panel, .poplar-controls-graph.poplar-panel {
+  border-color: var(--poplar-border);
+  box-shadow: 0 10px 30px light-dark(#51492c0c, #0003);
+}
+.poplar-viewer .poplar-chart {
+  border-color: var(--poplar-border);
+  background: radial-gradient(circle, light-dark(#d9d2be, #68705b) .8px, transparent 1px) 0 0 / 18px 18px, var(--poplar-canvas);
+}
+.poplar-viewer .poplar-node {
+  border-radius: 9px;
+  box-shadow: 0 2px 5px light-dark(#50442b12, #0003);
+}
+.poplar-viewer .poplar-node[data-domain='1'] { --node-fill: light-dark(#f1f1e8, #354139); }
+.poplar-viewer .poplar-node[data-domain='2'] { --node-fill: light-dark(#edf1df, #34402d); }
+.poplar-viewer .poplar-node[data-domain='3'] { --node-fill: light-dark(#f7efdb, #473e2c); }
+.poplar-viewer .poplar-node[data-domain='4'] { --node-fill: light-dark(#f3ebe8, #473933); }
+.poplar-viewer .poplar-node[data-domain='5'] { --node-fill: light-dark(#e9f0e8, #30423b); }
+.poplar-viewer .poplar-node[aria-pressed='true'] {
+  outline: 2px solid light-dark(#526a34, #c4d29c);
+  outline-offset: 2px;
+  box-shadow: 0 3px 10px light-dark(#4b5b3429, #0005);
+}
+.poplar-viewer-toolbar .poplar-action, .poplar-map-action-group .poplar-action {
+  border-color: var(--poplar-border);
+  color: var(--poplar-accent);
+  background: var(--poplar-paper);
+}
+.poplar-chat-actions { background: var(--poplar-accent-soft); border-color: var(--poplar-border); }
+.poplar-curriculum section, .poplar-viewer .poplar-detail {
+  border-color: var(--poplar-border);
+  background: var(--poplar-paper);
+  box-shadow: 0 2px 8px light-dark(#54492b0a, #0002);
+}
+.poplar-curriculum h3 { color: var(--poplar-accent); }

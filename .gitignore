@@ -1,0 +1,17 @@
+# 依赖
+node_modules/
+.venv/
+
+# dsh 运行时数据
+.dsh/
+.zcode/
+
+# Python 缓存与构建产物
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+
+# 浏览器侧构建产物
+dist/

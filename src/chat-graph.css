@@ -1,0 +1,114 @@
+.poplar-chat-graph.poplar-panel {
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  padding: 9px 11px;
+  border: 1px solid var(--poplar-border);
+  border-radius: 9px;
+}
+
+.poplar-chat-graph > summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.poplar-chat-graph[open] > summary {
+  margin-bottom: 10px;
+}
+
+.poplar-chat-graph p {
+  margin: 6px 0;
+}
+
+.poplar-chat-canvas {
+  max-height: min(54vh, 480px);
+  overflow: auto;
+}
+
+.poplar-chat-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.poplar-chat-actions span,
+.poplar-chat-candidates small,
+.poplar-chat-notice {
+  color: var(--dsw-alias-text-secondary, var(--poplar-muted, inherit));
+}
+
+.poplar-chat-graph button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.poplar-chat-candidates {
+  margin-top: 8px;
+}
+
+.poplar-chat-candidates fieldset {
+  min-width: 0;
+  border: 1px solid var(--poplar-border);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+
+.poplar-chat-candidates label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.poplar-chat-candidates input {
+  flex: 0 0 auto;
+  accent-color: var(--poplar-accent);
+}
+
+.poplar-chat-candidates small {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.poplar-chat-draft {
+  padding: 5px 8px;
+  background: var(--poplar-accent-soft);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.poplar-chat-raw {
+  margin-top: 9px;
+  color: var(--poplar-muted);
+}
+
+.poplar-chat-raw summary {
+  cursor: pointer;
+}
+
+.poplar-chat-raw pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 22rem;
+  overflow: auto;
+  user-select: text;
+}
+
+.poplar-chat-view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--poplar-muted);
+}
+
+.poplar-chat-limits {
+  margin: 7px 0 0;
+  padding-inline-start: 19px;
+  color: var(--poplar-muted);
+}

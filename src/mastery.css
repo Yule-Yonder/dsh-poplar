@@ -1,0 +1,28 @@
+.poplar-mastery-intro { display: grid; gap: 4px; padding: 2px 1px 4px; margin-bottom: 12px; }
+.poplar-mastery-intro strong { font-size: 16px; letter-spacing: .03em; }
+.poplar-mastery-intro-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.poplar-mastery-refresh { padding: 5px 9px; font-size: 12px; }
+.poplar-mastery-refresh:disabled { opacity: .55; cursor: default; }
+.poplar-mastery-intro span, .poplar-mastery-version { color: var(--poplar-muted); font-size: 11px; }
+.poplar-mastery-domains { display: grid; gap: 8px; }
+.poplar-mastery-domain, .poplar-mastery-section { padding: 14px; border: 1px solid var(--poplar-border); border-radius: 12px; background: light-dark(#fffef9, #2b3229); }
+.poplar-mastery-domain strong, .poplar-mastery-section h3 { font-size: 13px; }
+.poplar-mastery-bar { display: flex; height: 7px; overflow: hidden; margin: 11px 0 9px; border-radius: 9px; background: var(--poplar-canvas); }
+.poplar-mastery-bar span { flex-basis: 0; }
+.poplar-mastery :is(span, i)[data-state='unlearned'] { background: light-dark(#d9d9cb, #687363); }
+.poplar-mastery :is(span, i)[data-state='active'] { background: #79a8b7; }
+.poplar-mastery :is(span, i)[data-state='pending'] { background: #d3a45d; }
+.poplar-mastery :is(span, i)[data-state='passed'] { background: #65a77a; }
+.poplar-mastery :is(span, i)[data-state='relearn'] { background: #bd806b; }
+.poplar-mastery-counts { display: flex; flex-wrap: wrap; gap: 6px 10px; color: var(--poplar-muted); font-size: 11px; line-height: 1.5; }
+.poplar-mastery-counts span { display: inline-flex; align-items: center; gap: 4px; }
+.poplar-mastery-counts i { width: 7px; height: 7px; border-radius: 50%; }
+.poplar-mastery-section { margin-top: 10px; }
+.poplar-mastery-section h3 { margin: 0 0 7px; }
+.poplar-mastery-section p { margin: 5px 0; color: var(--poplar-muted); line-height: 1.55; }
+.poplar-mastery-item, .poplar-mastery-history { padding: 8px 0; border-top: 1px solid var(--poplar-border); }
+.poplar-mastery-history summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-weight: 600; }
+.poplar-mastery-history ol { list-style: none; padding: 0; margin: 6px 0 0; }
+.poplar-mastery-history li { padding: 8px 0; border-top: 1px solid var(--poplar-border); }
+.poplar-mastery-history li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; }
+.poplar-mastery-version { margin-top: 14px; text-align: center; }

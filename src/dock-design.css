@@ -1,0 +1,18 @@
+/* 学习入口采用温润纸色，不更改宿主输入框样式。 */
+.poplar-controls {
+  --dock-text: light-dark(#303b2e, #e8eee4);
+  --dock-muted: light-dark(#667260, #bbc9b7);
+  --dock-border: light-dark(#e5dece, #4c584a);
+  --dock-bg: light-dark(#fffdf7, #222c25);
+  --dock-soft: light-dark(#f3f0e5, #303b31);
+}
+.poplar-controls-bar { gap: 6px 14px; }
+.poplar-dock-tool { border-radius: 7px; font-weight: 550; color: var(--dock-muted); }
+.poplar-dock-tool:hover, .poplar-dock-tool[aria-expanded='true'] { color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-soft); }
+.poplar-tool-icon { color: light-dark(#647c4e, #b2c99f); }
+.poplar-dock-task-label { border: 1px solid var(--dock-border); background: var(--dock-soft); }
+.poplar-dock-task-action { color: light-dark(#526b42, #b8d1a9); }
+.poplar-dock-panel-header strong { letter-spacing: .04em; }
+.poplar-pause { padding: 12px; border: 1px solid var(--dock-border); border-radius: 9px; background: var(--dock-bg); }
+.poplar-pause input { border-color: var(--dock-border); background: light-dark(#fffdf9, #28352b); }
+.poplar-controls :where(button, input):focus-visible { outline-color: light-dark(#607a4e, #c5ddb4); }
