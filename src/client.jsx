@@ -405,6 +405,8 @@ function StudyControls({ sessionId, inputActions, useInput }) {
   const quickActions = progress && <QuickActions progress={progress} inputActions={inputActions} useInput={useInput} />
   return <section className="poplar-controls" aria-label="白杨学习操作">
     {progress && data && <SideProgress key={sessionId} sessionId={sessionId} progress={progress} projectInfo={{ author: 'yangyang', github: 'https://github.com/Yule-Yonder/dsh-poplar' }} onResume={(item) => checkpoint('resume', item)} pending={pending} tools={toolButtons} quickActions={quickActions} onVisibilityChange={setSideVisible} />}
+    <details className="poplar-learning-drawer" open={sideVisible ? true : undefined}>
+    <summary>学习工具与进度</summary>
     {task && <div className="poplar-task-progress"><strong>{task.question}</strong>{task.mode === 'learn' ? '学习中' : '复测中'}
       {task.mode === 'learn' && <span> · {progress.active[0].latestVerdict ? `最近判定：${progress.active[0].latestVerdict.verdict}` : '待判定'}</span>}
     </div>}
@@ -422,12 +424,13 @@ function StudyControls({ sessionId, inputActions, useInput }) {
     {error && <p role="status">{error}</p>}
     <div className="poplar-controls-bar">
       {!sideVisible && toolButtons}
-      {!sideVisible && quickActions && <details className="poplar-inline-quick"><summary>学习快捷指令</summary>{quickActions}</details>}
+      {!sideVisible && quickActions}
       {(task || progress?.paused.length > 0) && <div className="poplar-dock-task">
         {task && <><span className="poplar-dock-task-label">{task.mode === 'learn' ? '学习中' : '复测中'} <strong>{task.question}</strong></span><button className="poplar-dock-task-action" type="button" disabled={pending} aria-expanded={pauseOpen} onClick={() => { setPauseOpen(!pauseOpen); setGraphOpen(false); setReviewOpen(false); setExplorationOpen(false) }}>暂存 {task.question}</button></>}
         {progress?.paused.map((item) => <button className="poplar-dock-task-action" type="button" key={`${item.question}:${item.mode}`} disabled={pending} onClick={() => checkpoint('resume', item)}>恢复 {item.question}</button>)}
       </div>}
     </div>
+    </details>
   </section>
 }
 
