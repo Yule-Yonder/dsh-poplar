@@ -42,3 +42,18 @@
 .poplar-controls .poplar-dock-summary-detail :is(.poplar-progress-section, .poplar-next) { padding: 12px; border: 1px solid var(--dock-border); border-radius: 10px; }
 .poplar-controls .poplar-dock-summary-detail .poplar-activity-grid { margin-top: 8px; }
 @media (max-width: 560px) { .poplar-controls .poplar-dock-summary-line { gap: 6px 12px; } .poplar-controls .poplar-dock-summary-label small { display: none; } }
+
+/* 画布占用侧栏时，将聊天区工具整理为紧凑的纵向布局。 */
+.poplar-controls { container-type: inline-size; }
+.poplar-controls .poplar-controls-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; width: min(100%, 720px); margin: 8px auto; }
+.poplar-controls-bar > .poplar-dock-tools { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+.poplar-controls-bar > .poplar-dock-tools .poplar-dock-tool-primary { grid-column: 1 / -1; }
+.poplar-controls-bar > .poplar-dock-tools .poplar-dock-tool { justify-content: center; min-width: 0; }
+.poplar-inline-quick { min-width: 0; }
+.poplar-inline-quick > summary { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid var(--dock-border); border-radius: 9px; background: var(--dock-bg); color: var(--dock-text); font-size: 12px; font-weight: 600; cursor: pointer; list-style: none; }
+.poplar-inline-quick > summary::-webkit-details-marker { display: none; }
+.poplar-inline-quick > summary::after { content: " ▾"; margin-left: 6px; }
+.poplar-inline-quick[open] > summary::after { content: " ▴"; }
+.poplar-inline-quick .poplar-quick-actions { width: min(100%, 380px); box-sizing: border-box; margin: 8px 0 0; }
+.poplar-controls-bar > .poplar-dock-task { margin: 0; justify-content: flex-end; }
+@container (max-width: 600px) { .poplar-controls-bar > .poplar-dock-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

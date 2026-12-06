@@ -422,7 +422,7 @@ function StudyControls({ sessionId, inputActions, useInput }) {
     {error && <p role="status">{error}</p>}
     <div className="poplar-controls-bar">
       {!sideVisible && toolButtons}
-      {!sideVisible && quickActions}
+      {!sideVisible && quickActions && <details className="poplar-inline-quick"><summary>学习快捷指令</summary>{quickActions}</details>}
       {(task || progress?.paused.length > 0) && <div className="poplar-dock-task">
         {task && <><span className="poplar-dock-task-label">{task.mode === 'learn' ? '学习中' : '复测中'} <strong>{task.question}</strong></span><button className="poplar-dock-task-action" type="button" disabled={pending} aria-expanded={pauseOpen} onClick={() => { setPauseOpen(!pauseOpen); setGraphOpen(false); setReviewOpen(false); setExplorationOpen(false) }}>暂存 {task.question}</button></>}
         {progress?.paused.map((item) => <button className="poplar-dock-task-action" type="button" key={`${item.question}:${item.mode}`} disabled={pending} onClick={() => checkpoint('resume', item)}>恢复 {item.question}</button>)}
