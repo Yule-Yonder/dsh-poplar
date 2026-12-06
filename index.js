@@ -102,6 +102,8 @@ export function apply(ctx, config) {
       connection: web.connection,
       resolveRoot: async (sessionId) => studyRootOf((await sessionResolver.resolve(sessionId)).cwd),
       runAt,
+      runExploration: (root, action, input, signal) => callEngine({ cwd: root, argv: ['-m', 'tutor.explorations', '--root', root, action], input, signal, timeoutMs: resolved.timeoutMs }),
+      runExpansion: (root, action, input, signal) => callEngine({ cwd: root, argv: ['-m', 'tutor.expansion_cli', action], input: { ...input, root }, signal, timeoutMs: ['prepare', 'prepare-domain'].includes(action) ? 110000 : resolved.timeoutMs }),
       logger,
     })
     for (const route of routes) {
