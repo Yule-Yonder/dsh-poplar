@@ -32,8 +32,8 @@ export function Exploration({ sessionId, onClose, core }) {
     const prompt = `请与我共同探索补充学习内容。先让我选择自行提出方向，或请你推荐现有学习路线的缺口或相关新领域。默认讨论式，按需直接讲解；对照现有题库，候选题入库前由我整批审核；探索结束时询问是否保存。请不要修改当前学习进度。\n当我要求整理候选题时，请输出纯 JSON 数组，每项包含 section_id（已有专题编号）、title（单行题干）、tier（核心/普通/自查）、type（基础/深挖/场景）、followups（单行文字）、tags（单行文字）、reason（层级理由）、source（来源和版本）；所有字段均为字符串。题干、追问和标签不含换行或竖线。请根据实际题库查证专题编号，不确定时先询问，不编造。若需新领域请说明归入已有领域与新建领域的利弊，并建议领域名称、未占用的大写英文前缀和一道首题，由我审核。${context}`
     try { await navigator.clipboard.writeText(prompt); setNotice('已复制，请在独立会话中粘贴并发送。') } catch { setNotice('复制失败，请手动在独立会话中说明要探索补充学习内容。') }
   }
-  return <div className="poplar-panel poplar-controls-graph" aria-label="补充学习">
-    <div className="poplar-dock-panel-header"><div><strong>补充学习</strong><span>独立探索，整理后再审核入库</span></div><button type="button" className="poplar-dock-close" aria-label="关闭补充学习" onClick={onClose}>×</button></div>
+  return <div className="poplar-panel poplar-controls-graph" aria-label="追加学习知识">
+    <div className="poplar-dock-panel-header"><div><strong>追加学习知识</strong><span>独立探索，整理后再审核入库</span></div><button type="button" className="poplar-dock-close" aria-label="关闭追加学习知识" onClick={onClose}>×</button></div>
     <p>请先手动新建工作目录为学习库的独立会话，再复制探索指令发送；当前学习会话不会被替换。编辑中的内容会临时保留在本浏览器，完成后请选择保存或放弃。</p>
     <button type="button" onClick={() => copyPrompt(false)}>复制探索指令</button>{' '}
     <button type="button" disabled={!!record} onClick={() => { setRecord({ title: '', summary: '', status: '探索中' }); setNotice('') }}>新建记录</button>

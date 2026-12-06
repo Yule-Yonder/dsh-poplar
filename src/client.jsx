@@ -396,7 +396,7 @@ function StudyControls({ sessionId, inputActions, useInput }) {
   }
 
   const toolButtons = <div className="poplar-dock-tools" aria-label="学习工具">
-    <button className="poplar-dock-tool" type="button" aria-expanded={explorationOpen} onClick={() => { setExplorationOpen(!explorationOpen); setGraphOpen(false); setReviewOpen(false); setPauseOpen(false) }}><ToolIcon type="review" />补充学习</button>
+    <button className="poplar-dock-tool poplar-dock-tool-primary" type="button" aria-expanded={explorationOpen} onClick={() => { setExplorationOpen(!explorationOpen); setGraphOpen(false); setReviewOpen(false); setPauseOpen(false) }}><ToolIcon type="review" />追加学习知识</button>
     <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'interactive'} onClick={() => { setGraphOpen(!(graphOpen && graphMode === 'interactive')); setGraphMode('interactive'); setReviewOpen(false); setExplorationOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />打开图谱</button>
     <button className="poplar-dock-tool" type="button" aria-expanded={reviewOpen} onClick={() => { setReviewOpen(!reviewOpen); setGraphOpen(false); setExplorationOpen(false); setPauseOpen(false) }}><ToolIcon type="review" />{reviewOpen ? '收起闪卡' : '复习闪卡'}</button>
     <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'curriculum'} onClick={() => { setGraphMode('curriculum'); setGraphOpen(true); setReviewOpen(false); setExplorationOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />学科地图</button>
