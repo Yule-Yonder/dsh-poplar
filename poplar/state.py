@@ -46,6 +46,9 @@ from .vocab import (
     event_label,
 )
 
+# 在新一轮复测的首条事件里标记。历史事件和已开始的旧轮次沿用原判据。
+RETEST_CHAIN_CRITERIA = 2
+
 __all__ = [
     "LEARNING_EVENTS",
     "RELEARN_AFTER",
@@ -137,7 +140,7 @@ def empty_state() -> dict[str, Any]:
 
 
 def retest_passed(main_verdict: object, followup_verdicts: Iterable[object]) -> bool:
-    """复测通过的判据：主问正确；追问里「部分正确」不超过一处，且没有「错误」。"""
+    """作答判据：主问正确，追问没有「错误」，且「部分正确」不超过一处。"""
     followups = [Verdict.normalize(verdict) for verdict in followup_verdicts]
     return (
         Verdict.normalize(main_verdict) == Verdict.CORRECT
@@ -648,12 +651,31 @@ def _on_retest(state: dict[str, Any], event: Event) -> None:
         raise EngineError(Code.DUPLICATE, "一次复测只能有一个主问判定", question=question["id"])
     variation = data.get("variation")
     has_variation = isinstance(variation, str) and variation.strip() != ""
+    criteria = current.get("criteria_version") if current is not None else data.get("criteria_version")
+    new_followups = [record for record in records if record["kind"] == AskKind.FOLLOW_UP]
+    followups = (current["followups"] if current is not None else []) + new_followups
+    if criteria == RETEST_CHAIN_CRITERIA and not defer:
+        if any(not record["point"] for record in new_followups):
+            raise EngineError(Code.BAD_EVENT, "新复测的追问必须填写追问点", question=question["id"])
+        count = len({record["point"].casefold() for record in followups})
+        if count > 3:
+            raise EngineError(Code.RETEST_GATE, "一次复测最多登记三个不同的追问点", question=question["id"], followups=count)
     if done:
         main_so_far = mains[0] if mains else (current["main"] if current is not None else None)
         if main_so_far is None:
             raise EngineError(Code.BAD_EVENT, "复测结束前必须有主问判定", question=question["id"])
-        followups_so_far = list(current["followups"]) if current is not None else []
-        will_pass = retest_passed(main_so_far["verdict"], [record["verdict"] for record in followups_so_far + records if record["kind"] == AskKind.FOLLOW_UP])
+        will_pass = retest_passed(main_so_far["verdict"], [record["verdict"] for record in followups])
+        if will_pass and criteria == RETEST_CHAIN_CRITERIA:
+            gaps = []
+            if count < 2:
+                gaps.append("还需达到两个不同追问点")
+            if not has_variation and not (current is not None and current["variation"]):
+                gaps.append("还需登记一层追问使用的新场景或变化条件")
+            if gaps:
+                raise EngineError(
+                    Code.RETEST_GATE, "补齐追问链后再结束本轮复测",
+                    question=question["id"], gaps=gaps, followups=count,
+                )
         # 给了下一复测点就必须合格。通过了就不再复测，可以不给；没通过必须留一个，下次照着问。
         given = data.get("next_point")
         if given is not None and not is_askable(given):
@@ -691,17 +713,19 @@ def _on_retest(state: dict[str, Any], event: Event) -> None:
             "start_day": event.day, "main": None, "followups": [], "done": False, "passed": None,
             "next_point": None, "variation": None, "end_day": None, "end_seq": None,
         }
+        if criteria == RETEST_CHAIN_CRITERIA:
+            current["criteria_version"] = criteria
         question["retests"].append(current)
     retest = current
     if has_variation:
         retest["variation"] = variation.strip()
     if mains:
         retest["main"] = mains[0]
-    retest["followups"].extend(record for record in records if record["kind"] == AskKind.FOLLOW_UP)
+    retest["followups"].extend(new_followups)
     if not done:
         return
     retest["done"] = True
-    retest["passed"] = retest_passed(retest["main"]["verdict"], [record["verdict"] for record in retest["followups"]])
+    retest["passed"] = will_pass
     retest["next_point"] = data["next_point"].strip() if isinstance(data.get("next_point"), str) and is_askable(data["next_point"]) else None
     # 结束的日期和序号：隔离期从这里起算，跨日做完的复测按做完那天算。
     retest["end_day"] = event.day

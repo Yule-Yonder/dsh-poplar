@@ -30,6 +30,7 @@ from .errors import Code, EngineError
 from .events import Event, Journal, day_of, now_local  # noqa: F401  now_local 是默认时钟
 from .ids import MAX_CARD_ID_LENGTH, flag, identifier
 from .state import (
+    RETEST_CHAIN_CRITERIA,
     checkpoint_position,
     current_task,
     failing_history,
@@ -1007,19 +1008,23 @@ class Engine:
             data["defer"] = True
             data["note"] = _text(note)
 
-        def check(current: dict[str, Any]) -> None:
+        def stage(current: dict[str, Any]) -> list[Event]:
             question = current["questions"].get(question_id)
             if question is None or question["status"] != QuestionStatus.PENDING:
                 status = "未学" if question is None else question["status"]
                 raise EngineError(Code.INVALID_STATE, f"{question_id} 现在是「{status}」，不能复测", question=question_id, status=status)
+            event_data = data.copy()
             if not defer:
-                if current_task(question) is None:
+                active_retest = question["retests"] and not question["retests"][-1]["done"]
+                if not active_retest:
                     require_no_other_tasks(current, question_id)
+                    event_data["criteria_version"] = RETEST_CHAIN_CRITERIA
                 blocker = queue.cooldown_blocker(current, question, self.today)
                 if blocker is not None:
                     raise EngineError(Code.RETEST_TOO_EARLY, blocker, question=question_id)
+            return [self.journal.make(EventType.QUESTION_RETEST, event_data)]
 
-        state = self._commit([self.journal.make(EventType.QUESTION_RETEST, data)], check=check)
+        state = self._commit(stage)
         result: dict[str, Any] = {"question": self._question_view(state, question_id)}
         latest = state["questions"][question_id]["retests"][-1] if state["questions"][question_id]["retests"] else None
         if defer:

@@ -91,6 +91,12 @@ def add_card(engine: Engine, node_id: str, question: str | None = "DB-06", **opt
 
 
 SPOKEN = "一行记录分四段：变长长度列表、NULL 位图、记录头、真实数据。记录头是解析的锚点。"
+RETEST_MAIN = {"kind": "主问", "verdict": "正确"}
+RETEST_FOLLOWUPS = [
+    {"kind": "追问", "point": "溢出页", "verdict": "正确"},
+    {"kind": "追问", "point": "切换行格式", "verdict": "正确"},
+]
+RETEST_VARIATION = "第二层把行格式从 DYNAMIC 换为 COMPACT，比较行内保留空间。"
 
 
 def recite(engine: Engine, question: str = "DB-06", *, passed: bool = True, **options) -> dict:
@@ -219,7 +225,7 @@ def test_retest_checkpoint_does_not_defer_or_finish_the_retest(study) -> None:
     restored.question_resume("DB-06", mode="retest")
     resumed = restored.status()
     assert resumed["paused"] == [] and resumed["queue"]["queue"][0]["kind"] == "进行中"
-    result = restored.retest("DB-06", verdicts=[{"kind": "追问", "verdict": "正确", "point": "换场景"}], done=True)
+    result = restored.retest("DB-06", verdicts=RETEST_FOLLOWUPS, variation=RETEST_VARIATION, done=True)
     assert result["outcome"] == "通过" and result["question"]["checkpoint"] is None
     assert restored.status()["completion"]["passed"] == 1
 
@@ -315,9 +321,7 @@ def test_full_cycle_of_one_question(study) -> None:
 
     next_day = on(study, "2026-11-26")
     assert [(item["question"], item["kind"]) for item in next_day.status()["queue"]["queue"]] == [("DB-06", "必测")]
-    outcome = next_day.retest("DB-06", verdicts=[
-        {"kind": "主问", "verdict": "正确"}, {"kind": "追问", "point": "溢出页", "verdict": "正确"},
-    ], done=True)
+    outcome = next_day.retest("DB-06", verdicts=[RETEST_MAIN, *RETEST_FOLLOWUPS], variation=RETEST_VARIATION, done=True)
     assert outcome["outcome"] == "通过"
     assert outcome["question"]["status"] == "已通过"
     status = next_day.status()
@@ -375,7 +379,48 @@ def test_retest_waits_one_learning_day(study) -> None:
     # 27 日打了卡，才算隔过一个学习日。
     ready = on(study, "2026-11-28", checkin_days=["2026-11-27"])
     assert [(item["question"], item["kind"]) for item in ready.status()["queue"]["queue"]] == [("DB-06", "旧题")]
-    assert ready.retest("DB-06", verdicts=[{"kind": "主问", "verdict": "正确"}], done=True)["outcome"] == "通过"
+    assert ready.retest("DB-06", verdicts=[RETEST_MAIN, *RETEST_FOLLOWUPS], variation=RETEST_VARIATION, done=True)["outcome"] == "通过"
+
+
+def test_new_retest_requires_distinct_followups_and_a_changed_scenario(study) -> None:
+    complete_map(study)
+    learned_with_cards(study, "2026-11-25")
+    engine = on(study, "2026-11-26")
+    before = events(study)
+    with pytest.raises(EngineError) as caught:
+        engine.retest("DB-06", verdicts=[RETEST_MAIN], done=True)
+    assert caught.value.code == "RETEST_GATE" and len(caught.value.details["gaps"]) == 2
+    assert events(study) == before
+
+    engine.retest("DB-06", verdicts=[RETEST_MAIN, RETEST_FOLLOWUPS[0]])
+    with pytest.raises(EngineError) as caught:
+        engine.retest("DB-06", verdicts=RETEST_FOLLOWUPS[:1], variation=RETEST_VARIATION, done=True)
+    assert caught.value.code == "RETEST_GATE" and caught.value.details["followups"] == 1
+    with pytest.raises(EngineError) as caught:
+        engine.retest("DB-06", verdicts=RETEST_FOLLOWUPS[1:], variation="  ", done=True)
+    assert caught.value.code == "RETEST_GATE" and caught.value.details["followups"] == 2
+    assert events(study) == before + 1 and engine.question("DB-06")["fail_streak"] == 0
+    engine.retest("DB-06", verdicts=RETEST_FOLLOWUPS[1:], variation=RETEST_VARIATION)
+    engine.retest("DB-06", verdicts=[{"kind": "追问", "point": "项目用法", "verdict": "正确"}])
+    with pytest.raises(EngineError) as caught:
+        engine.retest("DB-06", verdicts=[{"kind": "追问", "point": "第四层", "verdict": "正确"}])
+    assert caught.value.code == "RETEST_GATE" and events(study) == before + 3
+    result = engine.retest("DB-06", done=True)
+    assert result["outcome"] == "通过"
+    assert on(study, "2026-11-27").question("DB-06")["retest"]["passed"] is True
+
+
+@pytest.mark.parametrize("already_done", [False, True])
+def test_retest_started_before_new_criteria_keeps_its_original_outcome(study, already_done) -> None:
+    complete_map(study)
+    learned_with_cards(study, "2026-11-25")
+    engine = on(study, "2026-11-26")
+    event = engine.journal.make("question.retest", {"question": "DB-06", "verdicts": [RETEST_MAIN], "done": already_done})
+    engine.journal.append_all([event])
+    if not already_done:
+        assert engine.retest("DB-06", done=True)["outcome"] == "通过"
+    retest = on(study, "2026-11-27").question("DB-06")["retest"]
+    assert retest["passed"] is True and "criteria_version" not in retest
 
 
 def test_relearn_needs_attribution_with_a_fresh_card_and_blocks_the_domain(study) -> None:
@@ -549,13 +594,11 @@ def test_annotate_adds_the_spoken_answer_to_an_earlier_verdict(study) -> None:
         add_card(engine, f"机制{index}")
     recite(engine)
     engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
-    on(study, "2026-11-26").retest("DB-06", verdicts=[
-        {"kind": "主问", "verdict": "正确"}, {"kind": "追问", "verdict": "正确", "point": "溢出页"},
-    ], done=True)
+    on(study, "2026-11-26").retest("DB-06", verdicts=[RETEST_MAIN, *RETEST_FOLLOWUPS], variation=RETEST_VARIATION, done=True)
     multi = jsonio.read_jsonl(study / "events.jsonl")[-1]["seq"]
     with pytest.raises(EngineError) as caught:
         engine.annotate("DB-06", target=multi, answer="答")
-    assert caught.value.code == "BAD_EVENT" and caught.value.details["count"] == 2
+    assert caught.value.code == "BAD_EVENT" and caught.value.details["count"] == 3
     done = engine.annotate("DB-06", target=multi, index=1, ask="行溢出怎么处理？", answer="留 20 字节指针")
     assert done["annotated"] == {"seq": multi, "type": "question.retest", "day": "2026-11-26"}
     last = jsonio.read_jsonl(study / "events.jsonl")[-1]["data"]
@@ -616,9 +659,7 @@ def test_notebook_marks_hides_and_revises_records_without_touching_the_state(stu
     assert engine.status()["wrapped_up"] is True
 
     # 复测事件一条带好几条判定，要用 index 指明；当天收尾备注不属于某道题，不带题号。
-    on(study, "2026-11-26").retest("DB-06", verdicts=[
-        {"kind": "主问", "verdict": "正确"}, {"kind": "追问", "verdict": "正确", "point": "溢出页"},
-    ], done=True)
+    on(study, "2026-11-26").retest("DB-06", verdicts=[RETEST_MAIN, *RETEST_FOLLOWUPS], variation=RETEST_VARIATION, done=True)
     multi = events(study)
     done = on(study, "2026-11-28").notebook_revise(target=multi, question_id="DB-06", index=1, field="answer", text="留 20 字节指针")
     assert done["record"] == {"seq": multi, "type": "question.retest", "index": 1}
@@ -643,7 +684,7 @@ def test_notebook_marks_hides_and_revises_records_without_touching_the_state(stu
         {"question_id": "DB-08", "target": verdict_seq, "marks": ["重点"]},    # 不是这道题的记录
         {"question_id": "DB-06", "target": verdict_seq, "index": 0, "marks": ["重点"]},
         {"question_id": "DB-06", "target": multi, "marks": ["重点"]},          # 复测没给 index
-        {"question_id": "DB-06", "target": multi, "index": 2, "marks": ["重点"]},
+        {"question_id": "DB-06", "target": multi, "index": 3, "marks": ["重点"]},
         {"question_id": "DB-06", "target": wrap_seq, "marks": ["重点"]},       # 当天备注不属于某道题
         {"question_id": "DB-06", "marks": "重点"},
         {"question_id": "DB-06", "marks": [1]},

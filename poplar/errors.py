@@ -21,6 +21,7 @@ class Code(StrEnum):
     BAD_CHECKPOINT = "BAD_CHECKPOINT"  # 续接位置不合规
     BAD_EDGE = "BAD_EDGE"  # 边不合规
     BAD_RETEST_POINT = "BAD_RETEST_POINT"  # 下一复测点没有写成能问出口的题
+    RETEST_GATE = "RETEST_GATE"  # 追问链复测缺少通过所需的记录
     RELEARN_NEEDS_ATTRIBUTION = "RELEARN_NEEDS_ATTRIBUTION"  # 需重学的题重新开始前没有归因
     RELEARN_BLOCKS_DOMAIN = "RELEARN_BLOCKS_DOMAIN"  # 同领域有题正在重学
     ATTRIBUTION_NEEDS_NEW_CARD = "ATTRIBUTION_NEEDS_NEW_CARD"  # 归因没有引用本次新建或改写的卡
