@@ -239,6 +239,15 @@ class EventType(Vocab):
     QUESTION_REVERT = "question.revert"
     QUESTION_ATTRIBUTION = "question.attribution"
     QUESTION_PASS_NONCORE = "question.pass_noncore"
+    # 收尾复述带着口述原话与逐句批改，闭环之前至少要有一次。
+    # 补录原话不改状态：给某条判定补上当时问了什么、学员怎么答的，历史回填和事后补记都用它。
+    QUESTION_RECITE = "question.recite"
+    QUESTION_ANNOTATE = "question.annotate"
+    # 笔记本上的个人标注：学员在界面给学习记录打的标记、隐藏和文字修订。
+    # 和补录原话一样不改状态、不算学习活动，读的时候并进它指的那条记录。
+    NOTEBOOK_MARK = "notebook.mark"
+    NOTEBOOK_HIDE = "notebook.hide"
+    NOTEBOOK_REVISE = "notebook.revise"
     # 图谱
     GRAPH_NODE_CREATE = "graph.node_create"
     GRAPH_NODE_REMOVE = "graph.node_remove"
@@ -278,6 +287,11 @@ _EVENT_LABELS = {
     EventType.QUESTION_REVERT: "回退",
     EventType.QUESTION_ATTRIBUTION: "归因",
     EventType.QUESTION_PASS_NONCORE: "非核心题留痕",
+    EventType.QUESTION_RECITE: "收尾复述",
+    EventType.QUESTION_ANNOTATE: "补录原话",
+    EventType.NOTEBOOK_MARK: "笔记本标记",
+    EventType.NOTEBOOK_HIDE: "笔记本隐藏",
+    EventType.NOTEBOOK_REVISE: "笔记本修订",
     EventType.GRAPH_NODE_CREATE: "建节点",
     EventType.GRAPH_NODE_REMOVE: "移除节点",
     EventType.GRAPH_BIND: "绑题",

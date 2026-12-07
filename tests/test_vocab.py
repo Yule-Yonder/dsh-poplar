@@ -47,6 +47,10 @@ def test_event_types_cover_the_five_groups() -> None:
         "question.begin", "question.verdict", "question.hint", "question.close",
         "question.retest", "question.revert", "question.attribution", "question.pass_noncore",
         "question.pause", "question.resume",
+        # 收尾复述带着口述原话与逐句批改；补录原话给已有的判定补上当时问了什么、怎么答的
+        "question.recite", "question.annotate",
+        # 笔记本上的个人标注：打标记、隐藏、改文字，不改学习状态
+        "notebook.mark", "notebook.hide", "notebook.revise",
         "graph.node_create", "graph.node_remove", "graph.bind", "graph.node_update", "graph.edge_add", "graph.edge_remove",
         "graph.breakpoint_add", "graph.breakpoint_clear", "graph.exempt",
         # 地图的内容随事件走，所以比主文档多三条：初始化、提案、撤回提案
@@ -57,7 +61,7 @@ def test_event_types_cover_the_five_groups() -> None:
     ):
         assert expected in types
         assert vocab.event_label(expected) not in ("", expected)
-    assert len(types) == len(set(types)) == 32
+    assert len(types) == len(set(types)) == 37
 
 
 def test_values_are_plain_strings_in_json() -> None:

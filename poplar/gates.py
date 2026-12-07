@@ -12,8 +12,11 @@
 - 卡片数在预算内。
 - 至少绑定一个节点。
 - 下一复测点已写成能问出口的题。
+- 这次学习至少做过一次收尾复述；骨架过没过与最后一次复述的结论一致。
 
 「作答骨架非空」归在 history 的「90 秒答法」小节里，由适配层读回顾文件时一并检查。
+
+收尾复述的门槛只在闭环的时候把关，重放时不查：门槛加上之前闭环的题，日志里没有复述也是合法的。
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from typing import Any
 from . import cards
 from .state import is_askable
 
-__all__ = ["LOCAL_CHECKS", "HISTORY_ITEMS", "begin_gaps", "close_gaps", "history_name"]
+__all__ = ["LOCAL_CHECKS", "HISTORY_ITEMS", "begin_gaps", "close_gaps", "history_name", "recital_gap"]
 
 #: 适配层必须跑的三项本库检查，结果交给闭环门槛。
 LOCAL_CHECKS: tuple[tuple[str, str], ...] = (
@@ -107,6 +110,31 @@ def _check_passed(result: Any) -> tuple[bool, list[str]]:
     return True, []
 
 
+def recital_gap(question: dict[str, Any], skeleton_ok: bool | None = None) -> dict[str, Any] | None:
+    """收尾复述这一项门槛的缺项，没有缺项返回 ``None``。
+
+    ``skeleton_ok`` 是这次闭环要记的「骨架过没过」。给了就对照最后一次收尾复述的结论，两边不一致算缺项：
+    骨架过没过不再由调用方自己说，以复述的结论为准。
+    """
+    attempts = question.get("attempts") or []
+    recitals = attempts[-1].get("recitals") if attempts else None
+    if not recitals:
+        return {
+            "item": "收尾复述",
+            "missing": ["闭环之前学员至少做一次收尾复述：口述 90 秒作答骨架，用 study_recite 登记原话与逐句批改"],
+        }
+    last = recitals[-1]["passed"]
+    if skeleton_ok is not None and last is not (skeleton_ok is True):
+        return {
+            "item": "收尾复述",
+            "missing": [
+                f"skeleton_ok 要与最后一次收尾复述的结论一致：那一次复述{'通过' if last else '没通过'}，"
+                "skeleton_ok 应为 " + ("true" if last else "false"),
+            ],
+        }
+    return None
+
+
 def close_gaps(
     *,
     state: dict[str, Any],
@@ -114,12 +142,15 @@ def close_gaps(
     nodes: list[Any],
     next_point: object,
     checks: dict[str, Any],
+    skeleton_ok: bool | None = None,
 ) -> list[dict[str, Any]]:
     """闭环门槛的缺项清单。空列表表示可以闭环。
 
     ``checks`` 是调用方传入的本库检查结果，形如
     ``{"history": {"ok": false, "missing": ["一句话结论"]}, "canvas": {"ok": true}, "cards": {"ok": true}}``。
     缺了哪一项、哪一项没有明确通过、或者结果自相矛盾，都算不过。
+
+    ``skeleton_ok`` 见 ``recital_gap``。
     """
     gaps: list[dict[str, Any]] = []
     for key, label in LOCAL_CHECKS:
@@ -133,4 +164,7 @@ def close_gaps(
         gaps.append({"item": "节点", "missing": ["至少要绑定一个机制节点"]})
     if not is_askable(next_point):
         gaps.append({"item": "下一复测点", "missing": ["要写成能直接问出口的题：够长，并以问号结尾或带着疑问词"]})
+    found = recital_gap(question, skeleton_ok)
+    if found is not None:
+        gaps.append(found)
     return gaps

@@ -169,13 +169,14 @@ def build(
 
     返回 ``queue``（进行中、必测、旧题，按这个顺序）、``deferred``（因总数超限被顺延的旧题）、
     ``capped``（因超出旧题上限没排上的旧题）、``fewer_new``（要少开几道新题）、
-    ``blocked``（今天还不能测的题和原因）。
+    ``blocked``（今天还不能测的题和原因）、``postponed``（已主动顺延、等待下个学习日的题）。
     """
     days = state["days"]
     ongoing: list[dict[str, Any]] = []
     required: list[dict[str, Any]] = []
     old: list[tuple[str, str, dict[str, Any]]] = []
     blocked: list[dict[str, Any]] = []
+    postponed: list[dict[str, Any]] = []
 
     for question in state["questions"].values():
         if question["status"] != QuestionStatus.PENDING or task_is_paused(question):
@@ -192,6 +193,7 @@ def build(
             continue
         verdict = _classify(state, question, today)
         if verdict is None:
+            postponed.append(_item(question, "已顺延", "已顺延到下一个学习日", _closed_day(question)))
             continue
         kind, why = verdict
         retested, last_finished = _retested_after_close(question)
@@ -223,5 +225,6 @@ def build(
         "capped": capped,
         "fewer_new": fewer_new,
         "blocked": blocked,
+        "postponed": postponed,
         "total": len(queue),
     }

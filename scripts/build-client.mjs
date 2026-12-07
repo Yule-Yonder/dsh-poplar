@@ -13,7 +13,7 @@ await build({
   platform: 'neutral',
   inputOptions: { platform: 'browser' },
   target: 'chrome140',
-  deps: { neverBundle: ['react', 'react/jsx-runtime'], alwaysBundle: [/^d3-/], onlyBundle: [/^d3-/] },
+  deps: { neverBundle: ['react', 'react/jsx-runtime', 'react-dom'], alwaysBundle: [/^d3-/], onlyBundle: [/^d3-/] },
   css: false,
   loader: { '.css': 'text' },
   minify: true,

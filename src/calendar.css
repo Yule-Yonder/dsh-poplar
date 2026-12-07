@@ -1,0 +1,117 @@
+/* 学习日历：左栏全年迷你月历（GitHub 式色阶），右栏当天总结（按题聚合）+ 逐条时间线 + 纸质感归档卡。
+   两栏各自滚动：日历撑满模态正文，左边年份条和图例固定、中间月历滚动，右边整体滚动。 */
+.poplar-calendar { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 22px; height: 100%; min-height: 0; }
+.poplar-calendar-left, .poplar-calendar-right { min-height: 0; }
+.poplar-calendar-scroll, .poplar-calendar-right { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: light-dark(#c9c4ae, #4c584a) transparent; }
+/* 窄窗口两栏上下排，退回由模态正文统一滚动。 */
+@media (max-width: 860px) {
+  .poplar-calendar { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; }
+  .poplar-calendar-scroll, .poplar-calendar-right { overflow: visible; }
+}
+
+/* ── 左栏 ── */
+.poplar-calendar-left { display: flex; flex-direction: column; gap: 12px; }
+.poplar-calendar-scroll { flex: 1; min-height: 0; padding-right: 4px; }
+.poplar-calendar-foot { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.poplar-calendar-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.poplar-calendar-years { display: flex; gap: 6px; flex-wrap: wrap; }
+.poplar-calendar-year, .poplar-calendar-refresh { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--dock-border); background: var(--dock-bg); color: var(--dock-muted); cursor: pointer; }
+.poplar-calendar-year[aria-pressed='true'] { color: light-dark(#3e5c46, #d7e6cf); background: light-dark(#dcebd6, #37503c); border-color: light-dark(#b9d3b4, #55705a); }
+.poplar-calendar-refresh { color: var(--dock-text); }
+.poplar-calendar-refresh:disabled { cursor: not-allowed; opacity: .5; }
+
+.poplar-calendar-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px 12px; }
+.poplar-calendar-month h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; color: var(--dock-muted); }
+.poplar-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2.5px; }
+.poplar-calendar-week { font-size: 9px; color: var(--dock-muted); text-align: center; }
+.poplar-calendar-day { aspect-ratio: 1; border-radius: 4px; background: var(--dock-soft); transition: transform .15s ease, box-shadow .15s ease; }
+.poplar-calendar-day[data-level='1'] { background: light-dark(#a8c7a0, #3f5c43); }
+.poplar-calendar-day[data-level='2'] { background: light-dark(#6f9f6b, #527d55); }
+.poplar-calendar-day[data-level='3'] { background: light-dark(#3e7d52, #6fa377); }
+.poplar-calendar-day[data-today] { box-shadow: inset 0 0 0 2px var(--dock-text); }
+.poplar-calendar-day[data-future] { opacity: .35; cursor: default; }
+.poplar-calendar-day[data-selectable] { cursor: pointer; }
+.poplar-calendar-day[data-selectable]:hover { transform: scale(1.15); }
+.poplar-calendar-day[data-selected] { transform: scale(1.18); box-shadow: 0 0 0 2px light-dark(#4e7d5c, #8fbf9c), 0 2px 6px #20352433; z-index: 1; }
+.poplar-calendar-day[data-selected][data-today] { box-shadow: inset 0 0 0 2px var(--dock-text), 0 0 0 2px light-dark(#4e7d5c, #8fbf9c); }
+
+.poplar-calendar-legend-row { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--dock-muted); flex-wrap: wrap; }
+.poplar-calendar-legend-cells { display: inline-flex; gap: 3px; }
+.poplar-calendar-legend-cells i { width: 11px; height: 11px; border-radius: 3px; background: var(--dock-soft); }
+.poplar-calendar-legend-cells i[data-level='1'] { background: light-dark(#a8c7a0, #3f5c43); }
+.poplar-calendar-legend-cells i[data-level='2'] { background: light-dark(#6f9f6b, #527d55); }
+.poplar-calendar-legend-cells i[data-level='3'] { background: light-dark(#3e7d52, #6fa377); }
+.poplar-calendar-legend-row em { font-style: normal; font-size: 10px; }
+
+/* ── 右栏：当天总结 + 逐条记录 ── */
+.poplar-calendar-right { min-width: 0; border-left: 1px solid var(--dock-border); padding: 0 10px 2px 22px; }
+@media (max-width: 860px) { .poplar-calendar-right { border-left: 0; padding: 16px 0 0; border-top: 1px solid var(--dock-border); } }
+
+.poplar-calendar-detail { display: flex; flex-direction: column; gap: 12px; transition: opacity .15s ease; }
+.poplar-calendar-detail[data-stale] { opacity: .45; }
+.poplar-calendar-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.poplar-calendar-detail-head > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.poplar-calendar-detail-head strong { font-size: 14px; color: var(--dock-text); letter-spacing: .03em; }
+.poplar-calendar-detail-head span { font-size: 11px; color: var(--dock-muted); }
+.poplar-calendar-back { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--dock-border); background: var(--dock-bg); color: light-dark(#3e5c46, #d7e6cf); cursor: pointer; flex: none; }
+.poplar-calendar-back:hover { border-color: light-dark(#b9d3b4, #55705a); background: light-dark(#dcebd6, #37503c); }
+
+/* 年度统计：固定在左栏底部，一行三个数。 */
+.poplar-calendar-yearly { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--dock-soft); }
+.poplar-calendar-yearly > div { display: flex; flex-direction: column; gap: 1px; }
+.poplar-calendar-yearly strong { font-size: 18px; font-weight: 650; color: light-dark(#42624a, #cfe3c8); font-variant-numeric: tabular-nums; }
+.poplar-calendar-yearly span { font-size: 10px; color: var(--dock-muted); }
+
+/* 当天总结：指标行 + 题目卡（结果徽标、作答分布、收尾复述、引导问答、收尾备注）+ 知识沉淀。 */
+.poplar-calendar-summary { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; background: var(--dock-soft); border: 1px solid light-dark(#e9e3d3, #465243); }
+.poplar-calendar-summary-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.poplar-calendar-summary-metrics > div { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 9px; background: var(--dock-bg); border: 1px solid var(--dock-border); }
+.poplar-calendar-summary-metrics strong { font-size: 20px; font-weight: 650; color: light-dark(#42624a, #cfe3c8); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.poplar-calendar-summary-metrics span { font-size: 10px; color: var(--dock-muted); }
+.poplar-calendar-summary-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.poplar-calendar-summary-list li { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: 10px; background: var(--dock-bg); border: 1px solid var(--dock-border); box-shadow: 0 1px 3px light-dark(#54492b0a, #0002); }
+.poplar-calendar-summary-q { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.poplar-calendar-summary-q b { flex: none; font-size: 12px; color: light-dark(#42624a, #cfe3c8); letter-spacing: .02em; }
+.poplar-calendar-summary-title { flex: 1 1 200px; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.45; color: var(--dock-text); }
+.poplar-calendar-badge { flex: none; align-self: center; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.poplar-calendar-badge[data-tone='good'] { color: #3d8b5f; background: light-dark(#d9efe1, #24402d); }
+.poplar-calendar-badge[data-tone='warn'] { color: light-dark(#946c16, #e8c676); background: light-dark(#f3e8cd, #3f361e); }
+.poplar-calendar-badge[data-tone='bad'] { color: light-dark(#b3423f, #f0a09d); background: light-dark(#f3d9d8, #402423); }
+.poplar-calendar-badge[data-tone='muted'] { color: var(--dock-muted); background: var(--dock-soft); }
+.poplar-calendar-summary-meta { margin: 0; font-size: 11px; color: var(--dock-muted); line-height: 1.6; }
+.poplar-calendar-summary-notes { display: flex; flex-direction: column; gap: 5px; }
+.poplar-calendar-summary-notes blockquote { margin: 0; padding: 7px 0 7px 12px; border-left: 3px solid light-dark(#a8c7a0, #3f5c43); font-size: 12px; line-height: 1.7; color: var(--dock-text); }
+.poplar-calendar-summary-foot { margin: 0; font-size: 11px; color: var(--dock-muted); line-height: 1.65; }
+.poplar-calendar-summary-empty { padding: 22px 18px; }
+.poplar-calendar-summary-empty p { margin: 0; font-size: 12px; line-height: 1.7; color: var(--dock-muted); }
+
+/* 题目卡里的收尾复述、引导问答折叠区、没留下复述的提示。问答卡本身的样式在 study-record.css。 */
+.poplar-calendar-summary-list .poplar-recital { margin-top: 2px; }
+.poplar-calendar-summary-missing { margin: 0; font-size: 11px; font-style: italic; color: var(--dock-muted); }
+.poplar-calendar-summary-turns > summary { cursor: pointer; font-size: 11px; font-weight: 600; color: var(--dock-muted); user-select: none; list-style: none; }
+.poplar-calendar-summary-turns > summary::-webkit-details-marker { display: none; }
+.poplar-calendar-summary-turns > summary::before { content: "▸"; display: inline-block; margin-right: 5px; transition: transform .15s ease; }
+.poplar-calendar-summary-turns[open] > summary::before { transform: rotate(90deg); }
+.poplar-calendar-summary-turns[open] > summary { margin-bottom: 6px; }
+.poplar-calendar-summary-turns h6 { margin: 10px 0 0; font-size: 11px; font-weight: 650; color: var(--dock-muted); }
+.poplar-calendar-summary-turns h6 + .poplar-turns { margin-top: 4px; }
+
+/* 小节标题：文字 + 贯通的细线。 */
+.poplar-calendar-subhead { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 12px; font-weight: 650; color: var(--dock-muted); letter-spacing: .04em; }
+.poplar-calendar-subhead::after { content: ""; flex: 1; height: 1px; background: var(--dock-border); }
+
+/* 时间线：左侧竖线 + 圆点，判定色同步染圆点。 */
+.poplar-calendar-timeline { margin: 0; padding: 0; list-style: none; position: relative; display: flex; flex-direction: column; gap: 10px; }
+.poplar-calendar-timeline li { position: relative; display: flex; gap: 10px; padding-left: 22px; font-size: 12px; color: var(--dock-text); line-height: 1.55; }
+.poplar-calendar-timeline li::before { content: ""; position: absolute; left: 0; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--dock-bg); border: 2px solid light-dark(#7fa385, #6f9777); box-sizing: border-box; }
+.poplar-calendar-timeline li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 16px; bottom: -12px; width: 1px; background: var(--dock-border); }
+.poplar-calendar-timeline li[data-verdict='正确']::before { border-color: #3d8b5f; background: light-dark(#d9efe1, #24402d); }
+.poplar-calendar-timeline li[data-verdict='部分正确']::before { border-color: #b2862c; background: light-dark(#f3e8cd, #3f361e); }
+.poplar-calendar-timeline li[data-verdict='错误']::before { border-color: #c0504d; background: light-dark(#f3d9d8, #402423); }
+.poplar-calendar-time { flex: none; min-width: 38px; color: var(--dock-muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.poplar-calendar-event { min-width: 0; }
+.poplar-calendar-kind { font-weight: 650; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--dock-soft); font-size: 11px; }
+.poplar-calendar-event > strong { margin-right: 4px; }
+/* 带原话的条目（判定、提示、复测、收尾复述）：正文是共用的问答卡，和上面的类型、题号隔开一点。 */
+.poplar-calendar-event > .poplar-turns, .poplar-calendar-event > .poplar-recital { margin-top: 6px; }
+.poplar-calendar-event > p { margin: 3px 0 0; color: var(--dock-muted); }

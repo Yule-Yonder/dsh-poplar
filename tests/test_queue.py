@@ -155,7 +155,9 @@ def test_explicit_deferral_hides_today_and_makes_it_required_next_day() -> None:
     closed_at(script, "DB-06", d(0))
     script.add(E.QUESTION_RETEST, d(1), question="DB-06", defer=True, note="今天时间不够")
     state = replayed(script.events, checkin_days=[d(2)])
-    assert build(state, d(1))["queue"] == []
+    today = build(state, d(1))
+    assert today["queue"] == []
+    assert [(item["question"], item["kind"]) for item in today["postponed"]] == [("DB-06", "已顺延")]
     result = build(state, d(2))
     assert ids(result) == [("DB-06", "必测")]
     assert result["queue"][0]["why"] == f"{d(1)} 顺延过来"
@@ -182,7 +184,7 @@ def test_only_pending_questions_enter_the_queue() -> None:
     script.add(E.QUESTION_PASS_NONCORE, d(1), question="DB-09", tier="普通")
     result = build(replayed(script.events), d(9))
     assert result["queue"] == []
-    assert set(result) == {"today", "last_day", "queue", "deferred", "capped", "fewer_new", "blocked", "total"}
+    assert set(result) == {"today", "last_day", "queue", "deferred", "capped", "fewer_new", "blocked", "postponed", "total"}
 
 
 def test_points_carry_both_close_and_retest_hints() -> None:

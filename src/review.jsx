@@ -3,6 +3,9 @@ import React, { useEffect, useState } from 'react'
 // 组件关闭或切换会话后仍保留未确认状态，避免重新打开即重复评分。
 const uncertainSessions = new Set()
 
+/** 四档评分，顺序即键盘 1-4。 */
+const RATINGS = ['Again', '较难', '记得', '简单']
+
 async function request(sessionId, path, options = {}) {
   const url = new URL(`study/api/review${path}`, document.baseURI)
   url.searchParams.set('sessionId', sessionId)
@@ -81,6 +84,21 @@ export function Review({ sessionId, onClose }) {
       }
     }
   }
+  // 键盘操作（Anki 惯例）：空格显示答案，1-4 评分。输入框聚焦时不抢键。
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (pending || !card) return
+      const target = event.target
+      if (target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      if (event.key === ' ' || event.code === 'Space') {
+        if (answer === null) { event.preventDefault(); reveal() }
+        return
+      }
+      if (answer !== null && /^[1-4]$/.test(event.key)) { event.preventDefault(); grade(RATINGS[Number(event.key) - 1]) }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  })
   return <div className="poplar-review" aria-label="闪卡复习">
     <div className="poplar-review-header">
       <div className="poplar-review-heading"><span className="poplar-review-symbol" aria-hidden="true">✦</span><strong>闪卡复习</strong>{queue && <span className="poplar-review-count">待复习 {queue.cards.length} 张</span>}</div>
@@ -101,8 +119,8 @@ export function Review({ sessionId, onClose }) {
       </div>
       {answer === null ? <div className="poplar-review-reveal"><button type="button" className="poplar-action poplar-action-primary" disabled={pending} onClick={reveal}>显示答案</button></div> : <>
         <div className="poplar-review-face poplar-review-answer"><p className="poplar-review-label">参考答案</p><div className="poplar-review-text">{answer}</div></div>
-        <div className="poplar-review-rating"><p className="poplar-review-label">回忆得怎么样？</p>
-          <div className="poplar-actions poplar-review-ratings">{['Again', '较难', '记得', '简单'].map((rating) => <button key={rating} type="button" className="poplar-action" disabled={pending} onClick={() => grade(rating)}>{rating === 'Again' ? '重来' : rating}</button>)}</div>
+        <div className="poplar-review-rating"><p className="poplar-review-label">回忆得怎么样？<small className="poplar-review-hotkeys">快捷键：空格显示答案 · 1-4 评分</small></p>
+          <div className="poplar-actions poplar-review-ratings">{RATINGS.map((rating) => <button key={rating} type="button" className="poplar-action" disabled={pending} onClick={() => grade(rating)}>{rating === 'Again' ? '重来' : rating}</button>)}</div>
         </div>
       </>}
     </div>}

@@ -14,7 +14,9 @@ from poplar import jsonio
 from poplar.engine import Engine
 from poplar.errors import EngineError
 from support import ASKABLE
-from test_engine import BANK, CHECKS_OK, MYSQL, ROW, TCP, add_card, complete_map, learned_with_cards, on, study  # noqa: F401  study 是夹具
+from test_engine import (  # noqa: F401  study 是夹具
+    BANK, CHECKS_OK, MYSQL, ROW, TCP, add_card, complete_map, learned_with_cards, on, recite, study,
+)
 
 STORAGE = "2 存储与消息中间件"
 
@@ -210,8 +212,12 @@ def test_hint_and_verdict_are_recorded_and_validated(study) -> None:
     engine.hint("DB-06", "策略性", note="往左倒着读")
     for index in range(8):
         add_card(engine, f"机制{index}")
+    recite(engine)
     closed = engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
     assert closed["result"] == "提示后回答"
+    # 原话跟着判定事件走：问了什么、学员怎么答的，都在日志里。
+    verdicts = [record for record in jsonio.read_jsonl(study / "events.jsonl") if record["type"] == "question.verdict"]
+    assert "ask" in verdicts[0]["data"] and "answer" in verdicts[0]["data"]
 
 
 def test_contradictory_check_results_do_not_pass_the_close_gate(study) -> None:
@@ -220,6 +226,7 @@ def test_contradictory_check_results_do_not_pass_the_close_gate(study) -> None:
     engine.begin("DB-06")
     for index in range(8):
         add_card(engine, f"机制{index}")
+    recite(engine)
     contradictory = [
         {"history": {"ok": True, "missing": ["一句话结论"]}, "canvas": {"ok": True}, "cards": {"ok": True}},
         {"history": {"ok": True}, "canvas": {"ok": True, "violations": 3}, "cards": {"ok": True}},

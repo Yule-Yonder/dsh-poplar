@@ -163,9 +163,10 @@
 .poplar-dock-tools, .poplar-dock-task { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .poplar-dock-tool-primary { flex-basis: 100%; justify-content: center; grid-column: 1 / -1; }
 .poplar-dock-tool, .poplar-dock-task-action, .poplar-dock-close { font: inherit; cursor: pointer; }
+.poplar-dock-tool:disabled { cursor: not-allowed; opacity: 0.45; color: var(--dock-muted); border-color: transparent; background: transparent; box-shadow: none; }
 .poplar-dock-tool { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 7px 11px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dock-muted); font-size: 13px; font-weight: 600; }
 .poplar-tool-icon { width: 17px; height: 17px; flex: none; color: light-dark(#4f8060, #a4d2b0); }
-.poplar-dock-tool:hover, .poplar-dock-tool[aria-expanded='true'] { color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-soft); }
+.poplar-dock-tool:hover:not(:disabled), .poplar-dock-tool[aria-expanded='true'] { color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-soft); }
 .poplar-dock-task { margin-left: auto; font-size: 11px; color: var(--dock-muted); }
 .poplar-dock-task-label { padding: 4px 7px; border-radius: 6px; background: var(--dock-soft); }
 .poplar-dock-task-label strong { color: var(--dock-text); }
@@ -218,20 +219,7 @@
 .poplar-viewer .poplar-chart { border-radius: 12px; }
 .poplar-viewer .poplar-detail { margin-top: 4px; padding: 13px; background: var(--poplar-paper); box-shadow: 0 2px 8px #213c2b0a; }
 .poplar-viewer .poplar-node { border-radius: 10px; box-shadow: 0 2px 7px #203b2914; }
-.poplar-viewer:fullscreen, .poplar-viewer-fallback {
-  box-sizing: border-box;
-  width: 100vw;
-  height: 100vh;
-  max-height: none;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  background: var(--poplar-paper);
-}
-.poplar-viewer-fallback { position: fixed; inset: 0; z-index: 2147483647; }
-.poplar-viewer:fullscreen .poplar-viewer-scroll, .poplar-viewer-fallback .poplar-viewer-scroll { flex: 1; min-height: 0; }
-.poplar-viewer:fullscreen .poplar-viewer-footer, .poplar-viewer-fallback .poplar-viewer-footer { flex: 0 1 auto; min-height: 0; max-height: 45vh; overflow: auto; }
-.poplar-viewer:fullscreen .poplar-curriculum, .poplar-viewer-fallback .poplar-curriculum { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
+/* 模态化后图谱窗口由 PoplarModal 承载，原生全屏与 fixed 兜底已随「全屏展示」按钮一并移除。 */
 @media (max-width: 480px) { .poplar-dock-task { margin-left: 0; } .poplar-controls-graph { padding: 10px; } }
 
 .poplar-activity { background: var(--poplar-canvas); }

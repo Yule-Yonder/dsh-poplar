@@ -123,6 +123,10 @@ export async function startHost({ modulesDir, poplarDir, studyDir, timeoutMs = 3
     emitSessionEvent: (event) => ctx.emit(carrier, 'session/event', session, event),
     /** 与 dsh-agent 的 agentEvents().serial 一致：载荷里带 agent。 */
     serial: (event, payload) => ctx.serial(carrier, event, { signal: new AbortController().signal, ...payload, agent }),
+    preStep: (messages) => ctx.waterfall(
+      carrier, 'agent/pre-step', { signal: new AbortController().signal, agent, messages },
+      () => ({ kind: 'enter', messages }),
+    ),
     toolNames: () => [...ctx.tools.view().knownNames].sort(),
   }
 }

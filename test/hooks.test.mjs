@@ -147,6 +147,21 @@ test('提醒：不该提的时候不提', async () => {
   assert.deepEqual(child.injected, [])
 })
 
+test('提醒：整句是推进口令的「学员消息」不算作答，不提醒', async () => {
+  const host = fakeHost()
+  const asked = []
+  setup(host, { isActive: (session, text) => { asked.push(text); return true } })
+  const session = { id: 's1', header: {} }
+  const agent = fakeAgent(session)
+  host.emit('session/event', session, { type: 'turn/start', data: { turn: 1 } })
+  // 「继续吧」只是推进口令：没有作答，不该提醒，也不去问引擎。
+  host.emit('session/event', session, userMessage('继续吧'))
+  await settled()
+  assert.deepEqual(asked, [])
+  await host.serial('agent/turn-stopping', { agent, turn: 1 })
+  assert.deepEqual(agent.injected, [])
+})
+
 test('提醒：没有题目进行中就不提；判断出不了结果时按不提处理', async () => {
   const idle = fakeHost()
   setup(idle, { isActive: () => false })

@@ -27,6 +27,12 @@
 .poplar-current p { margin:4px 0 0; font-size:10px; color:#849487; }
 .poplar-brand-footer { display:flex; justify-content:space-between; margin-top:15px; font-size:8px; letter-spacing:.08em; color:#8da18d; }
 .poplar-gutter-progress { padding:17px 15px 13px; }
+
+/* 今日学习卡：侧栏最上方，按当天问答数量与质量估算的有效学习时长。 */
+.poplar-today { display: flex; flex-direction: column; gap: 5px; margin-bottom: 16px; padding: 13px 15px; border: 1px solid light-dark(#dfe8da, #4c584a); border-radius: 14px; background: linear-gradient(120deg, light-dark(#eaf2e6, #2c3d30), light-dark(#fffdf7, #222c25) 72%); }
+.poplar-today-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: light-dark(#667260, #bbc9b7); letter-spacing: .04em; }
+.poplar-today-label em { font-style: normal; font-size: 9px; opacity: .85; }
+.poplar-today strong { font-size: 21px; font-weight: 650; color: light-dark(#42624a, #cfe3c8); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .poplar-progress-header { display:flex; justify-content:space-between; align-items:center; }
 .poplar-progress-header h3 { margin:2px 0 0; font-size:17px; letter-spacing:.02em; }
 .poplar-progress-header > span { display:grid; place-items:center; width:30px; height:30px; border-radius:10px; background:#edf5eb; color:#709577; font-size:18px; }
@@ -84,15 +90,25 @@
 .poplar-toolbox .poplar-dock-tool:hover,.poplar-toolbox .poplar-dock-tool[aria-expanded="true"] { background:#e9f2e7; border-color:#b9d0b8; }
 .poplar-toolbox .poplar-tool-icon { width:15px; height:15px; flex:none; }
 
-.poplar-next-tasks { margin-top:16px; padding-top:1px; border-top:1px solid #eef1ec; }
+.poplar-next-tasks { margin:12px 0 16px; padding-top:1px; border-top:1px solid #eef1ec; }
+.poplar-next-task-review { background: light-dark(#f0f6ed, #334638); border-radius:8px; margin:5px 0; padding-inline:8px; }
 .poplar-next-task { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:10px 0; border-bottom:1px solid #edf1eb; }
 .poplar-next-task > div { min-width:0; }
 .poplar-next-task strong { color:#355943; font-size:11px; }
 .poplar-next-task small { margin-left:7px; color:#84988a; font-size:10px; }
-.poplar-next-task p,.poplar-next-empty,.poplar-next-notice { margin:5px 0 0; color:#718678; font-size:10px; overflow-wrap:anywhere; }
+.poplar-next-task p,.poplar-next-empty { margin:5px 0 0; color:#718678; font-size:10px; overflow-wrap:anywhere; }
 .poplar-next-task button { flex:none; border:0; border-radius:7px; padding:5px 7px; background:#edf5eb; color:#426d50; cursor:pointer; font-size:10px; }
 .poplar-next-task button:disabled { opacity:.55; cursor:default; }
 .poplar-next-tasks summary { padding:8px 0; color:#567b60; font-size:10px; cursor:pointer; }
+.poplar-next-task.poplar-next-task-review { padding-inline:8px; }
+.poplar-next-task-review strong { color:light-dark(#355943, #e0eedb); }
+.poplar-next-task-review :is(small, p) { color:light-dark(#55705d, #b7cbb9); }
+.poplar-controls .poplar-coaching-due { width:100%; text-align:left; }
+.poplar-next-task-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; }
+.poplar-modal .poplar-next-tasks { margin:0; border-color:var(--dock-border); color:var(--dock-text); }
+.poplar-modal .poplar-next-task { border-color:var(--dock-border); }
+.poplar-modal .poplar-next-tasks :is(small, p, summary, .poplar-section-title span) { color:var(--dock-muted); font-size:12px; }
+.poplar-modal .poplar-next-tasks strong { color:var(--dock-text); font-size:13px; }
 
 .poplar-growth-info { margin:0 0 12px; padding:0 3px; color:#69836e; font-size:10px; }
 .poplar-growth-info span,.poplar-growth-info strong { display:block; }

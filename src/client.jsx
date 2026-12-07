@@ -8,16 +8,26 @@ import { forceCollide, forceLink, forceSimulation, forceX, forceY } from 'd3-for
 import { currentTask, nodesForQuestion, ProgressView } from './progress.jsx'
 import { ChatGraphBody, registerChatGraph } from './chat-graph.jsx'
 import { Review } from './review.jsx'
+import { CoachingReview, requestCoaching } from './coaching-review.jsx'
+import { NextTasks } from './next-tasks.jsx'
 import { registerVerdict } from './verdict.jsx'
 import { Mastery } from './mastery.jsx'
+import { Calendar } from './calendar.jsx'
+import { Notebook } from './notebook.jsx'
+import { PoplarModal } from './poplar-modal.jsx'
 import styles from './graph.css'
 import reviewDesign from './review-design.css'
 import dockDesign from './dock-design.css'
 import masteryStyles from './mastery.css'
+import calendarStyles from './calendar.css'
+import studyRecordStyles from './study-record.css'
+import notebookStyles from './notebook.css'
+import poplarModalStyles from './poplar-modal.css'
+import coachingReviewStyles from './coaching-review.css'
 
 function ToolIcon({ type }) {
   return <svg className="poplar-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {type === 'graph' ? <><circle cx="6" cy="6" r="2" /><circle cx="18" cy="7" r="2" /><circle cx="12" cy="18" r="2" /><path d="m8 6 8 1M7 8l4 8m6-7-4 7" /></> : <><rect x="5" y="4" width="14" height="16" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>}
+    {type === 'graph' ? <><circle cx="6" cy="6" r="2" /><circle cx="18" cy="7" r="2" /><circle cx="12" cy="18" r="2" /><path d="m8 6 8 1M7 8l4 8m6-7-4 7" /></> : type === 'calendar' ? <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 9.5h16M8 3v4M16 3v4" /><circle cx="9" cy="14.5" r="1.2" fill="currentColor" stroke="none" /><circle cx="13" cy="14.5" r="1.2" fill="currentColor" stroke="none" /></> : type === 'notebook' ? <><rect x="5.5" y="3.5" width="13" height="17" rx="2" /><path d="M9 3.5v17M12.5 8h4M12.5 11.5h4M12.5 15h2.5" /></> : type === 'pause' ? <><rect x="5" y="4" width="14" height="16" rx="2" /><path d="M10 9v6M14 9v6" /></> : <><rect x="5" y="4" width="14" height="16" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>}
   </svg>
 }
 
@@ -159,30 +169,9 @@ function Branches({ graph, width, selected }) {
 }
 
 function GraphViewport({ children, footer }) {
-  const element = useRef(null)
-  const [fullscreen, setFullscreen] = useState(false)
-  const [fallback, setFallback] = useState(false)
   const [zoom, setZoom] = useState(100)
-  useEffect(() => {
-    const change = () => setFullscreen(document.fullscreenElement === element.current)
-    document.addEventListener('fullscreenchange', change)
-    return () => document.removeEventListener('fullscreenchange', change)
-  }, [])
-  useEffect(() => {
-    if (!fallback) return undefined
-    const close = (event) => { if (event.key === 'Escape') setFallback(false) }
-    document.addEventListener('keydown', close)
-    return () => document.removeEventListener('keydown', close)
-  }, [fallback])
-  const expanded = fullscreen || fallback
-  async function toggleFullscreen() {
-    if (fallback) { setFallback(false); return }
-    if (fullscreen) { await document.exitFullscreen(); return }
-    try { await element.current.requestFullscreen() } catch { setFallback(true) }
-  }
-  return <div ref={element} className={`poplar-viewer poplar-panel${fallback ? ' poplar-viewer-fallback' : ''}`}>
+  return <div className="poplar-viewer poplar-panel">
     <div className="poplar-viewer-toolbar" role="group" aria-label="图谱显示控制">
-      <button type="button" className="poplar-action" onClick={toggleFullscreen}>{expanded ? '退出全屏' : '全屏展示'}</button>
       <button type="button" className="poplar-action" aria-label="缩小" disabled={zoom <= 60} onClick={() => setZoom((value) => Math.max(60, value - 20))}>−</button>
       <button type="button" className="poplar-action" aria-label="重置缩放" onClick={() => setZoom(100)}>{zoom}%</button>
       <button type="button" className="poplar-action" aria-label="放大" disabled={zoom >= 200} onClick={() => setZoom((value) => Math.min(200, value + 20))}>＋</button>
@@ -350,19 +339,22 @@ async function checkSelection({ sessionId, nodeIds, action }) {
   return response.json()
 }
 
-function StudyControls({ sessionId, inputActions, useInput }) {
+function StudyControls({ sessionId, inputActions, useInput, sessionBinding }) {
   const { data, error, studySession } = useStudy(sessionId)
-  const [graphOpen, setGraphOpen] = useState(false)
-  const [graphMode, setGraphMode] = useState('interactive')
-  const [reviewOpen, setReviewOpen] = useState(false)
-  const [explorationOpen, setExplorationOpen] = useState(false)
-  const [pauseOpen, setPauseOpen] = useState(false)
+  const [panel, setPanel] = useState(null)
+  const [coachingId, setCoachingId] = useState(null)
   const [position, setPosition] = useState('')
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
   const [sideVisible, setSideVisible] = useState(false)
   const [confirmed, setConfirmed] = useState(null)
-  useEffect(() => { setConfirmed(null); setGraphOpen(false); setReviewOpen(false); setExplorationOpen(false); setPauseOpen(false); setPosition(''); setNotice('') }, [sessionId])
+  const [sendingTask, setSendingTask] = useState(false)
+  const activeSession = useRef(sessionId)
+  const sending = useRef(null)
+  useEffect(() => {
+    activeSession.current = sessionId
+    return () => { activeSession.current = null }
+  }, [sessionId])
   useEffect(() => { if (confirmed && data?.rev === confirmed.rev) setConfirmed(null) }, [data?.rev, confirmed])
   if (!sessionId || (!data && !studySession)) return null
   const progress = confirmed?.progress ?? data?.progress
@@ -372,6 +364,7 @@ function StudyControls({ sessionId, inputActions, useInput }) {
       ? { question: progress.queue.find((item) => item.kind === '进行中').question, mode: 'retest' }
       : null
   const graph = confirmed?.graph ?? data?.graph
+  const dueCoaching = progress?.coaching?.reviews.find(item => item.state !== 'done')
 
   async function checkpoint(action, target, nextPoint) {
     setPending(true)
@@ -386,7 +379,7 @@ function StudyControls({ sessionId, inputActions, useInput }) {
       })
       const result = await response.json()
       setNotice(result.ok ? (action === 'pause' ? '已暂存，可以选择其他题目。' : '已恢复，请按保存的位置继续。') : result.error?.message ?? '操作未完成。')
-      if (result.ok) { setPauseOpen(false); setPosition('') }
+      if (result.ok) { setPanel(null); setPosition('') }
     } catch {
       setNotice('操作结果暂未确认，正在重新读取学习状态。')
     } finally {
@@ -395,51 +388,133 @@ function StudyControls({ sessionId, inputActions, useInput }) {
     }
   }
 
+  const togglePanel = (name) => setPanel((current) => (current === name ? null : name))
+  const openCoaching = (reviewId) => { setNotice(''); setCoachingId(reviewId); setPanel('coaching') }
+  async function sendTask(action) {
+    if (sending.current?.sessionId === sessionId) return
+    const session = sessionBinding(sessionId)?.session
+    if (!session || session.getSnapshot().removed) {
+      setNotice('当前会话暂不可用。')
+      return
+    }
+    if (session.getSnapshot().running) {
+      setNotice('请等当前回复结束后再开始这项待办。')
+      return
+    }
+    const attempt = { sessionId }
+    const signal = AbortSignal.timeout(35_000)
+    sending.current = attempt
+    setSendingTask(true)
+    setNotice('')
+    try {
+      const activeReview = progress?.coaching?.activeReviewId
+      let text
+      if (action.kind === 'coaching') {
+        const { review } = action
+        const view = await requestCoaching(sessionId, { action: 'start', reviewId: review.id }, signal)
+        const draft = view.reviews.find(item => item.id === review.id)?.state === 'draft'
+        text = draft ? '【白杨学习方式复盘】请继续和我讨论这期复盘草案。' : '【白杨学习方式复盘】请根据本期学习对话开始复盘。'
+      } else {
+        if (activeReview) await requestCoaching(sessionId, { action: 'suspend', reviewId: activeReview }, signal)
+        text = action.kind === 'resume'
+          ? `请通过白杨恢复暂存的${action.mode === 'retest' ? '复测' : '学习'} ${action.question}，从保存的位置继续。`
+          : `复测 ${action.question}`
+      }
+      if (activeSession.current !== sessionId) return
+      if (sessionBinding(sessionId)?.session !== session || session.getSnapshot().removed) {
+        throw new Error('当前会话已重新连接，请再点一次待办。')
+      }
+      if (session.getSnapshot().running) {
+        throw new Error('当前会话已开始回复，请等回复结束后再操作。')
+      }
+      const result = await session.prompt([{ type: 'text', text }], 'queue', signal)
+      if (!result.ok) throw new Error(result.error?.message ?? 'DSH 暂未接收这项待办指令。')
+      if (activeSession.current !== sessionId) return
+      setPanel(null)
+      setNotice('待办指令已发送到当前会话。')
+    } catch (err) {
+      if (activeSession.current !== sessionId) return
+      setNotice(signal.aborted ? '本次发送结果未确认，请先查看当前对话。' : err.message)
+    } finally {
+      if (sending.current === attempt) {
+        sending.current = null
+        if (activeSession.current === sessionId) setSendingTask(false)
+      }
+    }
+  }
+  const taskActions = { onSendTask: sendTask, onCoaching: openCoaching, pending: pending || sendingTask }
   const toolButtons = <div className="poplar-dock-tools" aria-label="学习工具">
-    <button className="poplar-dock-tool poplar-dock-tool-primary" type="button" aria-expanded={explorationOpen} onClick={() => { setExplorationOpen(!explorationOpen); setGraphOpen(false); setReviewOpen(false); setPauseOpen(false) }}><ToolIcon type="review" />追加学习知识</button>
-    <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'interactive'} onClick={() => { setGraphOpen(!(graphOpen && graphMode === 'interactive')); setGraphMode('interactive'); setReviewOpen(false); setExplorationOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />打开图谱</button>
-    <button className="poplar-dock-tool" type="button" aria-expanded={reviewOpen} onClick={() => { setReviewOpen(!reviewOpen); setGraphOpen(false); setExplorationOpen(false); setPauseOpen(false) }}><ToolIcon type="review" />{reviewOpen ? '收起闪卡' : '复习闪卡'}</button>
-    <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'curriculum'} onClick={() => { setGraphMode('curriculum'); setGraphOpen(true); setReviewOpen(false); setExplorationOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />学科地图</button>
-    <button className="poplar-dock-tool" type="button" aria-expanded={graphOpen && graphMode === 'question'} disabled={!task || task.mode !== 'learn' || !graph || nodesForQuestion(graph, task.question).length === 0} title={task?.mode === 'retest' ? '复测期间暂不展示本题图谱' : !task ? '开始学习后可查看本题图谱' : graph && nodesForQuestion(graph, task.question).length === 0 ? '本题暂无关联知识节点' : '查看当前题关联知识节点'} onClick={() => { setGraphMode('question'); setGraphOpen(true); setReviewOpen(false); setExplorationOpen(false); setPauseOpen(false) }}><ToolIcon type="graph" />本题图谱</button>
+    <button className="poplar-dock-tool poplar-dock-tool-primary" type="button" aria-expanded={panel === 'explore'} onClick={() => togglePanel('explore')}><ToolIcon type="review" />追加学习知识</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'graph'} onClick={() => togglePanel('graph')}><ToolIcon type="graph" />打开图谱</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'review'} onClick={() => togglePanel('review')}><ToolIcon type="review" />{panel === 'review' ? '收起闪卡' : '复习闪卡'}</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'curriculum'} onClick={() => togglePanel('curriculum')}><ToolIcon type="graph" />学科地图</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'question'} disabled={!task || task.mode !== 'learn' || !graph || nodesForQuestion(graph, task.question).length === 0} title={!task ? '开始学习后可查看本题图谱' : task.mode === 'retest' ? '复测期间暂不展示本题图谱' : !graph ? '图谱数据加载中，稍后再试' : nodesForQuestion(graph, task.question).length === 0 ? '本题暂无关联知识节点' : '查看当前题关联知识节点'} onClick={() => togglePanel('question')}><ToolIcon type="graph" />本题图谱</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'calendar'} onClick={() => togglePanel('calendar')}><ToolIcon type="calendar" />学习日历</button>
+    <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'notebook'} onClick={() => togglePanel('notebook')}><ToolIcon type="notebook" />笔记本</button>
+    {progress?.coaching && <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'coaching'} onClick={() => openCoaching(null)}><ToolIcon type="review" />学习方式复盘</button>}
+    {progress && !sideVisible && <button className="poplar-dock-tool" type="button" aria-expanded={panel === 'tasks'} onClick={() => togglePanel('tasks')}><ToolIcon type="notebook" />学习待办</button>}
   </div>
   const quickActions = progress && <QuickActions progress={progress} inputActions={inputActions} useInput={useInput} />
+  const panelMeta = {
+    graph: { size: 'large', icon: <ToolIcon type="graph" />, title: '知识图谱', subtitle: '选择知识节点，继续学习或复习' },
+    curriculum: { size: 'large', icon: <ToolIcon type="graph" />, title: '学科地图', subtitle: '按学科领域浏览机制全景' },
+    question: { size: 'large', icon: <ToolIcon type="graph" />, title: '本题图谱', subtitle: task ? `${task.question} 关联机制` : '当前题关联机制' },
+    review: { size: 'medium', icon: <ToolIcon type="review" />, title: '复习闪卡', subtitle: '按 Obsidian 四档评分，结果不确定先在 Obsidian 核对' },
+    calendar: { size: 'large', icon: <ToolIcon type="calendar" />, title: '学习日历', subtitle: '哪天学了、学了什么，一眼看清' },
+    notebook: { size: 'large', icon: <ToolIcon type="notebook" />, title: '笔记本', subtitle: '按题回看：我的回答、问题拆解、批改' },
+    explore: { size: 'medium', icon: <ToolIcon type="review" />, title: '追加学习知识', subtitle: '探索新机制、录入新题与新领域' },
+    coaching: { size: 'medium', icon: <ToolIcon type="review" />, title: '学习方式复盘', subtitle: '对照学习对话，调整答题方式和辅导策略' },
+    tasks: { size: 'medium', icon: <ToolIcon type="notebook" />, title: '学习待办' },
+    pause: { size: 'small', icon: <ToolIcon type="pause" />, title: '暂存进度', subtitle: task ? `${task.question} · 下次从哪里继续` : '记录下次继续的位置' },
+  }
+  const meta = panel ? panelMeta[panel] : null
   return <section className="poplar-controls" aria-label="白杨学习操作">
-    {progress && data && <SideProgress key={sessionId} sessionId={sessionId} progress={progress} projectInfo={{ author: 'yangyang', github: 'https://github.com/Yule-Yonder/dsh-poplar' }} onResume={(item) => checkpoint('resume', item)} pending={pending} tools={toolButtons} quickActions={quickActions} onVisibilityChange={setSideVisible} />}
-    <details className="poplar-learning-drawer" open={sideVisible ? true : undefined}>
-    <summary>学习工具与进度</summary>
-    {task && <div className="poplar-task-progress"><strong>{task.question}</strong>{task.mode === 'learn' ? '学习中' : '复测中'}
-      {task.mode === 'learn' && <span> · {progress.active[0].latestVerdict ? `最近判定：${progress.active[0].latestVerdict.verdict}` : '待判定'}</span>}
-    </div>}
-    {reviewOpen && <Review key={sessionId} sessionId={sessionId} onClose={() => setReviewOpen(false)} />}
-    <div hidden={!explorationOpen}><Exploration key={sessionId} sessionId={sessionId} core={progress?.completion?.core ?? 0} onClose={() => setExplorationOpen(false)} /></div>
-    {graphOpen && graph && <div className="poplar-panel poplar-controls-graph">
-      <div className="poplar-dock-panel-header"><div><strong>知识图谱</strong><span>选择知识节点，继续学习或复习</span></div><button type="button" className="poplar-dock-close" aria-label="关闭图谱" onClick={() => setGraphOpen(false)}>×</button></div>
-      {graphMode === 'interactive' ? <ChatGraphBody graph={graph} sessionId={sessionId} Graph={Knowledge} onStart={checkSelection} inputActions={inputActions} useInput={useInput} /> : graphMode === 'curriculum' || (task?.mode === 'learn' && nodesForQuestion(graph, task.question).length > 0) ? <GraphContent key={`${graphMode}:${task?.question ?? ''}`} data={{ ...data, graph }} question={graphMode === 'question' ? task.question : null} initialLayer={graphMode === 'curriculum' ? 'curriculum' : 'knowledge'} /> : <Empty message="当前没有可展示的学习题目图谱。" />}
-    </div>}
-    {pauseOpen && task && <form className="poplar-pause" onSubmit={(event) => { event.preventDefault(); checkpoint('pause', task, position.trim()) }}>
-      <label>下次从哪里继续？<input value={position} onChange={(event) => setPosition(event.target.value)} maxLength={300} required /></label>
-      <button className="poplar-action poplar-action-primary" type="submit" disabled={pending || !position.trim()}>确认暂存</button>
-    </form>}
-    {notice && <p role="status">{notice}</p>}
-    {error && <p role="status">{error}</p>}
+    {progress && data && <SideProgress key={sessionId} sessionId={sessionId} progress={progress} projectInfo={{ author: 'yangyang', github: 'https://github.com/Yule-Yonder/dsh-poplar' }} {...taskActions} tools={toolButtons} quickActions={quickActions} onVisibilityChange={setSideVisible} />}
     <div className="poplar-controls-bar">
+      {!sideVisible && dueCoaching && <button className="poplar-dock-tool poplar-dock-tool-primary poplar-coaching-due" type="button" onClick={() => openCoaching(dueCoaching.id)}>{dueCoaching.state === 'draft' ? '复盘草案待确认' : '有一期学习方式复盘待办'}</button>}
       {!sideVisible && toolButtons}
       {!sideVisible && quickActions}
-      {(task || progress?.paused.length > 0) && <div className="poplar-dock-task">
-        {task && <><span className="poplar-dock-task-label">{task.mode === 'learn' ? '学习中' : '复测中'} <strong>{task.question}</strong></span><button className="poplar-dock-task-action" type="button" disabled={pending} aria-expanded={pauseOpen} onClick={() => { setPauseOpen(!pauseOpen); setGraphOpen(false); setReviewOpen(false); setExplorationOpen(false) }}>暂存 {task.question}</button></>}
-        {progress?.paused.map((item) => <button className="poplar-dock-task-action" type="button" key={`${item.question}:${item.mode}`} disabled={pending} onClick={() => checkpoint('resume', item)}>恢复 {item.question}</button>)}
+      {task && <div className="poplar-dock-task">
+        <span className="poplar-dock-task-label">{task.mode === 'learn' ? '学习中' : '复测中'} <strong>{task.question}</strong></span>
+        <button className="poplar-dock-task-action" type="button" disabled={pending} aria-expanded={panel === 'pause'} onClick={() => togglePanel('pause')}>暂存 {task.question}</button>
       </div>}
     </div>
-    </details>
+    {notice && !panel && <p role="status">{notice}</p>}
+    {error && <p role="status">{error}</p>}
+    {panel && meta && <PoplarModal size={meta.size} icon={meta.icon} title={meta.title} subtitle={meta.subtitle} labelledBy="poplar-panel-title" onClose={() => { setPanel(null); setPosition('') }}>
+      {notice && <p role="status">{notice}</p>}
+      {(panel === 'graph' || panel === 'curriculum' || panel === 'question') && graph && <div className="poplar-modal-graph">
+        {panel === 'graph' && <ChatGraphBody graph={graph} sessionId={sessionId} Graph={Knowledge} onStart={checkSelection} inputActions={inputActions} useInput={useInput} />}
+        {panel === 'curriculum' && <GraphContent key="curriculum" data={{ ...data, graph }} question={null} initialLayer="curriculum" />}
+        {panel === 'question' && (task?.mode === 'learn' && nodesForQuestion(graph, task.question).length > 0
+          ? <GraphContent key={`question:${task.question}`} data={{ ...data, graph }} question={task.question} initialLayer="knowledge" />
+          : <Empty message="当前没有可展示的学习题目图谱。" />)}
+      </div>}
+      {panel === 'review' && <Review key={sessionId} sessionId={sessionId} onClose={() => setPanel(null)} />}
+      {panel === 'calendar' && <Calendar key={sessionId} sessionId={sessionId} revision={data?.rev} read={read} />}
+      {panel === 'notebook' && <Notebook key={sessionId} sessionId={sessionId} revision={data?.rev} />}
+      {panel === 'explore' && <Exploration key={sessionId} sessionId={sessionId} core={progress?.completion?.core ?? 0} onClose={() => setPanel(null)} />}
+      {panel === 'tasks' && progress && <NextTasks progress={progress} {...taskActions} />}
+      {panel === 'coaching' && <CoachingReview key={`${sessionId}:${coachingId ?? ''}`} sessionId={sessionId} requestedReviewId={coachingId}
+        sendingTask={sendingTask} onDiscuss={(review) => sendTask({ kind: 'coaching', review })} />}
+    </PoplarModal>}
+    {panel === 'pause' && task && <PoplarModal size="small" icon={<ToolIcon type="pause" />} title="暂存进度" subtitle={`${task.question} · 确认暂存`} labelledBy="poplar-panel-title-footer" onClose={() => { setPanel(null); setPosition('') }} footer={<>
+      <button className="poplar-action" type="button" onClick={() => { setPanel(null); setPosition('') }}>取消</button>
+      <button className="poplar-action poplar-action-primary" type="button" disabled={pending || !position.trim()} onClick={() => checkpoint('pause', task, position.trim())}>确认暂存</button>
+    </>}>
+      <form onSubmit={(event) => { event.preventDefault(); checkpoint('pause', task, position.trim()) }}>
+        <label>下次从哪里继续？<input value={position} onChange={(event) => setPosition(event.target.value)} maxLength={300} placeholder="例：追问链第 3 问 · 记录头位段" required /></label>
+      </form>
+    </PoplarModal>}
   </section>
 }
 
-export const inject = ['slots', 'sidebarRightTabs', 'sidebarRight']
+export const inject = ['slots', 'sidebarRightTabs', 'sidebarRight', 'sessions']
 
 export function apply(ctx) {
   ctx.effect(() => {
     const style = document.createElement('style')
-    style.textContent = `${styles}\n${dockDesign}\n${reviewDesign}\n${masteryStyles}\n${dockProgressStyles}\n${quickActionsStyles}`
+    style.textContent = `${styles}\n${dockDesign}\n${reviewDesign}\n${masteryStyles}\n${dockProgressStyles}\n${quickActionsStyles}\n${calendarStyles}\n${studyRecordStyles}\n${notebookStyles}\n${poplarModalStyles}\n${coachingReviewStyles}`
     document.head.append(style)
     return () => style.remove()
   }, '白杨图谱样式')
@@ -455,8 +530,10 @@ export function apply(ctx) {
     onStart: checkSelection,
   })
   registerVerdict(ctx)
+  const sessionBinding = (id) => ctx.sessions.binding(id)
   ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register(
-    { name: 'conversation.input.dock', id: 'dsh-poplar.controls', order: 25 }, StudyControls,
+    { name: 'conversation.input.dock', id: 'dsh-poplar.controls', order: 25 },
+    (props) => <StudyControls key={props.sessionId} {...props} sessionBinding={sessionBinding} />,
   )), '白杨学习操作')
   const tabs = [
     { id: progressId, order: 29, title: '进度', render: (props) => <ProgressPanel {...props} hideTab={(id) => ctx.sidebarRight.hide(id)} /> },

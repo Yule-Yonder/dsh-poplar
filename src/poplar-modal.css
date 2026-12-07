@@ -1,0 +1,85 @@
+/* 白杨模态体系：遮罩、居中窗口三档、进出场动画、原尺寸二级浮层。 */
+
+.poplar-modal-root {
+  --poplar-z-overlay: 10200;
+  --poplar-z-modal: 10210;
+  --poplar-z-lightbox: 10220;
+  --poplar-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 模态 portal 到 body，不在 .poplar-controls 容器里，变量要自带一份（与 dock-design.css 保持一致）。 */
+.poplar-modal-overlay, .poplar-modal, .poplar-lightbox {
+  --dock-text: light-dark(#303b2e, #e8eee4);
+  --dock-muted: light-dark(#667260, #bbc9b7);
+  --dock-border: light-dark(#e5dece, #4c584a);
+  --dock-bg: light-dark(#fffdf7, #222c25);
+  --dock-soft: light-dark(#f3f0e5, #303b31);
+}
+
+/* 遮罩：墨绿黑调 + 轻磨砂，纸色仍透出来。 */
+.poplar-modal-overlay { position: fixed; inset: 0; z-index: 10200; display: flex; align-items: center; justify-content: center; padding: 24px; background: light-dark(rgba(38, 46, 36, 0.38), rgba(8, 12, 9, 0.6)); backdrop-filter: blur(5px) saturate(1.05); -webkit-backdrop-filter: blur(5px) saturate(1.05); animation: poplar-overlay-in 160ms ease-out both; }
+.poplar-modal-overlay[data-closing] { animation: poplar-overlay-in 150ms ease-in reverse both; }
+
+.poplar-modal { position: relative; z-index: 10210; display: flex; flex-direction: column; box-sizing: border-box; border-radius: 16px; background: var(--dock-bg); color: var(--dock-text); box-shadow: 0 24px 64px light-dark(#2035242e, #00000066), 0 2px 8px light-dark(#2035241a, #00000033); animation: poplar-modal-in 220ms var(--poplar-ease) both; overflow: hidden; }
+.poplar-modal[data-closing] { animation: poplar-modal-in 150ms ease-in reverse both; }
+.poplar-modal[data-size='large'] { width: min(960px, calc(100vw - 48px)); height: min(720px, calc(100vh - 96px)); }
+.poplar-modal[data-size='medium'] { width: min(600px, calc(100vw - 48px)); height: min(680px, calc(100vh - 96px)); }
+.poplar-modal[data-size='small'] { width: min(440px, calc(100vw - 32px)); height: auto; max-height: min(400px, calc(100vh - 96px)); }
+
+/* 窄窗口贴底，action-sheet 化。 */
+@media (max-width: 720px) {
+  .poplar-modal-overlay { padding: 12px; }
+  .poplar-modal[data-size='large'], .poplar-modal[data-size='medium'] { width: calc(100vw - 24px); height: calc(100vh - 32px); border-radius: 16px 16px 0 0; }
+}
+
+@keyframes poplar-modal-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes poplar-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .poplar-modal-overlay, .poplar-modal { animation-duration: 1ms; }
+}
+
+/* 头部：图标章 + 标题/副题纵排 + 关闭钮；分隔线不通栏。 */
+.poplar-modal-head { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 20px 24px 14px; }
+.poplar-modal-emblem { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: light-dark(#e4eee0, #354b38); color: light-dark(#647c4e, #b2c99f); }
+.poplar-modal-emblem svg { width: 18px; height: 18px; }
+.poplar-modal-title { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.poplar-modal-title strong { font-size: 15px; font-weight: 650; letter-spacing: .04em; }
+.poplar-modal-title span { font-size: 11px; color: var(--dock-muted); }
+.poplar-modal-head::after { content: ""; position: absolute; left: 24px; right: 24px; top: 58px; height: 1px; background: var(--dock-border); }
+.poplar-modal-head { position: relative; }
+
+/* body：唯一滚动区。 */
+.poplar-modal-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 24px 20px; scrollbar-width: thin; scrollbar-color: light-dark(#c9c4ae, #4c584a) transparent; }
+
+/* footer：可选动作区，主按钮居右。 */
+.poplar-modal-foot { flex: 0 0 auto; display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 12px 24px 16px; border-top: 1px solid var(--dock-border); }
+
+/* 原尺寸二级浮层。 */
+.poplar-lightbox { position: fixed; inset: 0; z-index: 10220; display: flex; align-items: center; justify-content: center; padding: 32px; background: light-dark(rgba(38, 46, 36, 0.5), rgba(8, 12, 9, 0.72)); animation: poplar-overlay-in 160ms ease-out both; }
+.poplar-lightbox img { max-width: none; max-height: none; border-radius: 10px; background: light-dark(#fffdf7, #222c25); box-shadow: 0 24px 64px #00000066; overflow: auto; }
+.poplar-lightbox-close { position: fixed; top: 16px; right: 20px; z-index: 1; width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--dock-soft); color: var(--dock-text); font-size: 16px; cursor: pointer; }
+
+/* 模态打开时锁定背景滚动（宿主滚动容器若非 html 则退化为仅遮罩拦截）。 */
+html:has(.poplar-modal-overlay) { overflow: hidden; }
+
+/* 危险语义动作：默认同 secondary，hover 转暖橙。 */
+.poplar-action-danger:hover { color: light-dark(#8c542e, #f1c69a); border-color: light-dark(#d8b894, #6b5640); }
+
+/* 闪卡快捷键提示。 */
+.poplar-review-hotkeys { display: block; font-size: 10px; color: var(--dock-muted); font-weight: 400; margin-top: 2px; }
+
+/* 追加学习知识：三段步骤卡。 */
+.poplar-exploration { display: flex; flex-direction: column; gap: 14px; }
+.poplar-exploration-intro { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--dock-soft); font-size: 12px; color: var(--dock-muted); line-height: 1.6; }
+.poplar-exploration-intro strong { color: var(--dock-text); }
+.poplar-exploration-step { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--dock-border); border-radius: 12px; }
+.poplar-exploration-step h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--dock-text); letter-spacing: .03em; }
+.poplar-exploration-step h4 i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: light-dark(#e4eee0, #354b38); color: light-dark(#647c4e, #b2c99f); font-style: normal; font-size: 11px; font-weight: 650; }
+.poplar-exploration-step p { margin: 0; font-size: 12px; color: var(--dock-muted); line-height: 1.6; }
+.poplar-exploration-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.poplar-exploration input, .poplar-exploration textarea { font: inherit; font-size: 12px; padding: 7px 10px; border: 1px solid var(--dock-border); border-radius: 7px; background: var(--dock-bg); color: var(--dock-text); box-sizing: border-box; }
+.poplar-exploration textarea { width: 100%; resize: vertical; }
+.poplar-exploration label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--dock-muted); }
+.poplar-exploration-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--dock-border); font-size: 12px; }
+.poplar-exploration-item:first-of-type { border-top: 0; }
+.poplar-exploration-item-actions { display: flex; gap: 6px; flex: none; }

@@ -15,6 +15,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { createCoaching } from '../lib/coaching.js'
+import { createStudyCapture } from '../lib/study-capture.js'
 import { TOOL_NAMES } from '../lib/tools.js'
 import { startHost } from './support/host.mjs'
 
@@ -41,8 +44,17 @@ function fakeStudy(t) {
 }
 
 async function boot(t, studyDir) {
+  const previousHome = process.env.DSH_HOME
+  const profile = mkdtempSync(join(tmpdir(), 'poplar-wiring-profile-'))
+  process.env.DSH_HOME = profile
   const host = await startHost({ modulesDir: MODULES_DIR, poplarDir: POPLAR_DIR, studyDir })
-  t.after(() => host.fiber.dispose())
+  t.after(async () => {
+    await host.fiber.dispose()
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    rmSync(profile, { recursive: true, force: true })
+  })
+  host.profile = profile
   return host
 }
 
@@ -76,6 +88,70 @@ test('参数校验：缺必填、枚举外的动作、类型不对都被拦下�
   const nested = await host.call('study_map_confirm', { action: 'review', section_id: 'mysql', items: [{ id: 'r1' }], report: 'x' })
   assert.equal(nested.isError, true)
   assert.match(nested.text, /items\[0\]\.text/)
+  // 收尾复述的逐句批改必须带：整段漏了，或者某一句少了批改，都在这里拦下，轮不到引擎。
+  const noBreakdown = await host.call('study_recite', { question_id: 'DB-06', answer: '口述', verdict: '正确', passed: true })
+  assert.equal(noBreakdown.isError, true)
+  assert.match(noBreakdown.text, /missing required property "corrections"/)
+  const noNote = await host.call('study_recite', {
+    question_id: 'DB-06', answer: '口述', verdict: '正确', passed: true, corrections: [{ quote: '一句', verdict: '正确' }],
+  })
+  assert.equal(noNote.isError, true)
+  assert.match(noNote.text, /corrections\[0\]\.note/)
+})
+
+test('学习方式复盘只在已选会话开放，真实事件总线在入模前带上复盘模式和已确认规则', { skip }, async (t) => {
+  const root = fakeStudy(t)
+  const host = await boot(t, root)
+  const home = join(host.profile, 'poplar')
+  const archive = createStudyCapture({ home, resolveRoot: () => root })
+  const service = createCoaching({ home, readArchive: archive.read })
+  try {
+    const messages = [{ id: '学员-1', content: [{ type: 'text', text: '开始' }], source: { kind: 'user' } }]
+    const { id: sessionId } = host.session
+    assert.equal((await host.preStep(messages)).messages.length, 1)
+    assert.equal((await callJson(host, 'study_learning_review', { action: 'evidence' })).parsed.error.code, 'REVIEW_SESSION')
+    const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']
+    const cycle = { id: '测试周期', days }
+    const time = new Date(2026, 11, 1, 12).getTime()
+    host.emitSessionEvent({ type: 'turn/start', seq: 1, time, data: { turn: 1 } })
+    host.emitSessionEvent({ type: 'user/message', seq: 2, time, data: {
+      ...messages[0], content: [{ type: 'text', text: '我先写入数据。' }],
+    } })
+    host.emitSessionEvent({ type: 'assistant/message', seq: 3, time, data: {
+      turn: 1, message: { id: '辅导-1', content: [{ type: 'text', text: '还需要考虑并发时的读取顺序。' }] },
+    } })
+    host.emitSessionEvent({ type: 'turn/end', seq: 4, time, data: { turn: 1, reason: { kind: 'completed' } } })
+    let captured = []
+    for (let attempt = 0; attempt < 30 && !captured.length; attempt += 1) {
+      await delay(20)
+      captured = await archive.read(root, days)
+    }
+    assert.equal(captured[0]?.learner, '我先写入数据。')
+    const [{ id }] = service.list(root, sessionId, cycle).reviews
+    assert.equal(service.changeReview(root, sessionId, cycle, { action: 'start', reviewId: id }).ok, true)
+    const talking = await host.preStep(messages)
+    assert.equal(talking.messages[1].source.kind, 'plugin:dsh-poplar')
+    assert.match(talking.messages[1].content[0].text, /学习方式复盘｜当前模式/)
+    const evidence = (await callJson(host, 'study_learning_review', { action: 'evidence' })).parsed
+    assert.deepEqual(evidence.data.days, days)
+    assert.equal(evidence.data.evidence[0].id, captured[0].id)
+    const saved = (await callJson(host, 'study_learning_review', {
+      action: 'draft', reviewId: id, report: {
+        summary: '这次回答可以补上并发条件。',
+        observations: [{ finding: '本次没有覆盖并发读', advice: '明确读写顺序', evidenceIds: [captured[0].id] }],
+        rules: [{ action: 'add', scope: '提问', condition: '回答并发读写题时', instruction: '请学员先列出读写顺序', observation: 0 }],
+      },
+    })).parsed
+    assert.equal(saved.ok, true)
+    assert.deepEqual(service.list(root, sessionId, cycle, true).rules, [])
+    const [proposed] = service.list(root, sessionId, cycle, true).reviews[0].report.rules
+    assert.equal(service.changeReview(root, sessionId, cycle, {
+      action: 'confirm', reviewId: id, draftVersion: saved.data.draftVersion, acceptedRuleIds: [proposed.id],
+    }).ok, true)
+    assert.match((await host.preStep(messages)).messages[1].content[0].text, /请学员先列出读写顺序/)
+  } finally {
+    service.close()
+  }
 })
 
 test('守卫：在真实的工具管线上拦住对引擎生成文件的写入，其余放行', { skip }, async (t) => {
@@ -168,6 +244,9 @@ test('提醒：按引擎的真实状态决定提不提醒；提醒的文字指�
   if (ongoing) {
     assert.equal(host.injections[0].source?.kind, 'plugin:dsh-poplar')
     assert.match(host.injections[0].content[0].text, /study_verdict/)
+    // 收尾复述也算作答：提醒里要指到登记它的工具，还要提原话。
+    assert.match(host.injections[0].content[0].text, /study_recite/)
+    assert.match(host.injections[0].content[0].text, /ask、answer/)
     // 同一轮不再提第二次。
     await host.serial('agent/turn-stopping', { turn: 7 })
     assert.equal(host.injections.length, 1)

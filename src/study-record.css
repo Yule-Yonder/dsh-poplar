@@ -1,0 +1,82 @@
+/* 学习记录的共用样式：一问一答一批改、收尾复述与问题拆解、搜索高亮、归档回顾。日历和笔记本都用。
+   配色沿用 dock 变量；判定三色与日历徽标一致，深浅色各给一档。 */
+.poplar-turns { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.poplar-turn { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--dock-soft); border: 1px solid var(--dock-border); font-size: 12px; line-height: 1.65; color: var(--dock-text); }
+.poplar-turn-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.poplar-turn-kind { font-size: 11px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--dock-bg); border: 1px solid var(--dock-border); color: var(--dock-text); }
+.poplar-turn-flag { font-size: 10px; color: var(--dock-muted); border: 1px dashed var(--dock-border); border-radius: 999px; padding: 0 6px; }
+
+/* 学员自己打的标记（暖色小片）；「已编辑」小旗在笔记本里是按钮，点开对照原文。 */
+.poplar-mark { flex: none; font-size: 10px; font-weight: 600; line-height: 1.7; padding: 0 7px; border-radius: 999px; border: 1px solid light-dark(#d9bf86, #6b5a2f); background: light-dark(#f6ecd2, #3d3420); color: light-dark(#7a5c16, #e8d7a6); }
+.poplar-flag-button { cursor: pointer; font: inherit; color: var(--dock-text); background: var(--dock-bg); }
+.poplar-flag-button[aria-expanded='true'] { border-style: solid; border-color: light-dark(#7fa385, #6f9777); }
+
+/* 卡片右上角的操作入口（标记、编辑、隐藏）：平时淡显，让人知道有；鼠标移到卡上或键盘进去才清晰；开着面板时和触屏上常显。 */
+.poplar-record-tools { flex: none; margin-left: auto; display: inline-flex; gap: 2px; opacity: .38; transition: opacity .12s ease; }
+.poplar-turn:hover > .poplar-turn-head .poplar-record-tools, .poplar-recital:hover > .poplar-turn-head .poplar-record-tools,
+.poplar-note:hover .poplar-record-tools, .poplar-record-tools:focus-within, .poplar-record-tools:has([data-open]),
+.poplar-record-tools-static { opacity: 1; }
+.poplar-record-tools button { font: inherit; font-size: 10px; line-height: 1.7; padding: 0 7px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--dock-muted); cursor: pointer; }
+.poplar-record-tools button:hover { border-color: var(--dock-border); background: var(--dock-bg); color: var(--dock-text); }
+.poplar-record-tools button:disabled { opacity: .5; cursor: default; }
+.poplar-record-tools button[data-hidden] { color: light-dark(#3e5c46, #d7e6cf); }
+@media (hover: none) { .poplar-record-tools { opacity: 1; } }
+/* 被隐藏的记录带着的小旗：比「补录」「已编辑」醒目一点，一眼看出它已经不在笔记本里。 */
+.poplar-hidden-flag { color: var(--dock-text); background: var(--dock-bg); }
+
+/* 学员隐藏的记录：打开「显示已隐藏」才看得到，淡显，提醒它已经不在笔记本里；移上去操作时恢复清晰。 */
+.poplar-turn[data-hidden], .poplar-recital[data-hidden], .poplar-notebook-note[data-hidden], .poplar-notebook-item[data-hidden] { opacity: .55; border-style: dashed; }
+.poplar-turn[data-hidden]:hover, .poplar-recital[data-hidden]:hover, .poplar-notebook-note[data-hidden]:hover,
+.poplar-notebook-note[data-hidden]:focus-within, .poplar-notebook-item[data-hidden]:hover { opacity: 1; }
+
+/* 一行：左边是叫法（问 / 我的回答 / 批改），右边是原话。原话保留换行，长串也折行。 */
+.poplar-turn-line { margin: 0; display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 0 8px; align-items: baseline; }
+.poplar-turn-line > b { font-size: 10px; font-weight: 600; color: var(--dock-muted); letter-spacing: .04em; }
+.poplar-turn-line > span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.poplar-turn-answer > span { font-weight: 600; }
+.poplar-turn-reason > span { color: var(--dock-muted); }
+.poplar-turn-missing > span { color: var(--dock-muted); font-style: italic; font-weight: 400; }
+/* 提问和批改里的行内代码（如 `varchar(n)`）：等宽、浅底，字号跟着原话走。 */
+.poplar-turn-line code, .poplar-correction-note code { font: inherit; font-size: .94em; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; padding: 0 4px; border-radius: 4px; background: var(--dock-soft); border: 1px solid var(--dock-border); }
+
+.poplar-verdict-tag { flex: none; font-style: normal; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 6px; background: var(--dock-bg); }
+.poplar-verdict-tag[data-verdict='正确'] { color: light-dark(#3d8b5f, #8fd0a8); }
+.poplar-verdict-tag[data-verdict='部分正确'] { color: light-dark(#b2862c, #e8c676); }
+.poplar-verdict-tag[data-verdict='错误'] { color: light-dark(#c0504d, #f0a09d); }
+
+/* 收尾复述：学员的口述是主角，卡底用纸色；问题拆解点按钮才展开。 */
+.poplar-recital { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border-radius: 9px; background: var(--dock-bg); border: 1px solid light-dark(#cfe0c9, #4c6a51); font-size: 12px; line-height: 1.65; color: var(--dock-text); }
+.poplar-recital-passed { font-size: 11px; font-weight: 600; padding: 0 8px; border-radius: 999px; }
+.poplar-recital-passed[data-passed] { color: light-dark(#3d8b5f, #8fd0a8); background: light-dark(#d9efe1, #24402d); }
+.poplar-recital-passed:not([data-passed]) { color: light-dark(#b3423f, #f0a09d); background: light-dark(#f3d9d8, #402423); }
+.poplar-recital-toggle { align-self: flex-start; font: inherit; font-size: 11px; font-weight: 600; padding: 3px 11px; border-radius: 999px; border: 1px solid light-dark(#b9d3b4, #55705a); background: light-dark(#dcebd6, #37503c); color: light-dark(#3e5c46, #d7e6cf); cursor: pointer; }
+.poplar-recital-toggle:hover { border-color: light-dark(#7fa385, #6f9777); }
+.poplar-recital-toggle::before { content: "▸"; display: inline-block; margin-right: 5px; transition: transform .15s ease; }
+.poplar-recital-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
+
+/* 问题拆解：一句一条，左边框按这一句的判定染色。 */
+.poplar-corrections { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.poplar-corrections li { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-left: 3px solid light-dark(#a8c7a0, #3f5c43); background: var(--dock-soft); border-radius: 0 8px 8px 0; }
+.poplar-corrections li[data-verdict='正确'] { border-left-color: light-dark(#3d8b5f, #8fd0a8); }
+.poplar-corrections li[data-verdict='部分正确'] { border-left-color: light-dark(#b2862c, #e8c676); }
+.poplar-corrections li[data-verdict='错误'] { border-left-color: light-dark(#c0504d, #f0a09d); }
+.poplar-correction-quote { margin: 0; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+.poplar-correction-quote::before { content: "“"; }
+.poplar-correction-quote::after { content: "”"; }
+.poplar-correction-note { margin: 0; display: flex; gap: 6px; align-items: baseline; color: var(--dock-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.poplar-correction-note .poplar-verdict-tag { font-size: 10px; padding: 0 5px; background: var(--dock-bg); }
+
+/* 搜索命中的词。 */
+.poplar-turn mark, .poplar-recital mark, .poplar-notebook mark { background: light-dark(#f6e3a1, #6b5a1f); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* 归档纸卡：点阵纹理 + 白纸画板区，点击原尺寸查看。 */
+.poplar-archive { display: flex; flex-direction: column; gap: 9px; padding: 15px 16px; border: 1px solid var(--dock-border); border-radius: 12px; background: radial-gradient(circle, light-dark(#d9d2be, #68705b) .8px, transparent 1px) 0 0 / 18px 18px, var(--dock-bg); box-shadow: 0 2px 8px light-dark(#54492b0a, #0002); }
+.poplar-archive h5 { margin: 0; font-size: 12px; color: var(--dock-text); letter-spacing: .03em; }
+.poplar-canvas-frame { display: block; padding: 0; border: 1px solid var(--dock-border); border-radius: 10px; background: light-dark(#fffdf7, #1d2620); cursor: zoom-in; overflow: hidden; }
+.poplar-canvas-frame img { display: block; width: 100%; height: auto; }
+.poplar-canvas-frame:hover { border-color: light-dark(#7fa385, #6f9777); }
+.poplar-archive summary { cursor: pointer; font-size: 12px; color: var(--dock-muted); }
+.poplar-archive-review { font-size: 12px; line-height: 1.65; color: var(--dock-text); max-height: 320px; overflow: auto; scrollbar-width: thin; padding-right: 6px; }
+.poplar-archive-review h4 { margin: 10px 0 3px; font-size: 12px; }
+.poplar-archive-review p, .poplar-archive-review li { margin: 2px 0; }
+.poplar-archive-review ul { margin: 2px 0; padding-left: 18px; }

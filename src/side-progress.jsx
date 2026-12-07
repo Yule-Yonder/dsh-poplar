@@ -4,7 +4,50 @@ import { measureGutters } from './gutters.js'
 import { NextTasks } from './next-tasks.jsx'
 import { treeGrowthStage, treeGrowthNext } from './tree-growth.js'
 
-export function SideProgress({ sessionId, progress, projectInfo = {}, onResume, pending, tools, quickActions, onVisibilityChange }) {
+/** 今日有效学习时长的估算口径：
+ *  相邻学习事件间隔 ≤10 分钟算同一段；段时长 = 首尾跨度 + 2 分钟进入底数；
+ *  段质量 = 段内判定均分（正确 1.0 / 部分正确 0.8 / 错误 0.6，无判定 0.85）；
+ *  有效时长 = Σ(段时长 × 段质量)。纯按问答活动估算——界面开着但没问答的时间不计入。 */
+const STUDY_GAP_MS = 10 * 60 * 1000
+const STUDY_ENTRY_MINUTES = 2
+const VERDICT_QUALITY = { '正确': 1.0, '部分正确': 0.8, '错误': 0.6 }
+const STUDY_DEFAULT_QUALITY = 0.85
+
+/** 校准系数：时间差法对「思考、翻笔记、走神再回来」这类不出事件的时段估不出来，
+ *  基线估出来偏短；2026-12-06 学员反馈估算偏保守，整体 ×2 校准。 */
+const STUDY_CALIBRATION = 2
+
+export function estimateStudyMinutes(events, day) {
+  const times = (events ?? [])
+    .filter((event) => event.day === day && event.at)
+    .map((event) => ({ at: Date.parse(event.at), verdict: event.verdict }))
+    .sort((a, b) => a.at - b.at)
+  if (!times.length) return 0
+  const segments = []
+  let start = times[0].at
+  let last = times[0].at
+  let verdicts = []
+  const settle = () => {
+    const rawMinutes = ((last - start) / 60000) + STUDY_ENTRY_MINUTES
+    const quality = verdicts.length ? verdicts.reduce((sum, value) => sum + value, 0) / verdicts.length : STUDY_DEFAULT_QUALITY
+    segments.push(rawMinutes * quality)
+  }
+  for (const item of times) {
+    if (item.at - last > STUDY_GAP_MS) { settle(); start = item.at; verdicts = [] }
+    if (item.verdict in VERDICT_QUALITY) verdicts.push(VERDICT_QUALITY[item.verdict])
+    last = item.at
+  }
+  settle()
+  return Math.round(segments.reduce((sum, value) => sum + value, 0) * STUDY_CALIBRATION)
+}
+
+function formatStudyMinutes(minutes) {
+  if (minutes <= 0) return '还没开始'
+  if (minutes < 60) return `≈${minutes} 分钟`
+  return `≈${(minutes / 60).toFixed(1)} 小时`
+}
+
+export function SideProgress({ sessionId, progress, projectInfo = {}, onSendTask, onCoaching, pending, tools, quickActions, onVisibilityChange }) {
   const anchor = useRef(null)
   const [position, setPosition] = useState(null)
   const [copyNotice, setCopyNotice] = useState('')
@@ -97,12 +140,16 @@ export function SideProgress({ sessionId, progress, projectInfo = {}, onResume, 
       <div className="poplar-brand-footer"><div><small>项目作者</small><strong>{projectInfo.author || '待补充'}</strong></div><div><small>项目仓库</small>{projectInfo.github && /^https:\/\/github\.com\//i.test(projectInfo.github) ? <a href={projectInfo.github} target="_blank" rel="noopener noreferrer">访问 GitHub ↗</a> : <strong>GitHub 地址待补充</strong>}</div><div className="poplar-version"><small>当前版本</small><strong>{version ? `V${version}` : '版本读取中'}</strong><button type="button" disabled={updateState === '检查中…'} onClick={checkUpdate}>检查更新</button>{updateState && <p role="status">{updateState}</p>}</div><p>先扎根，后成林。</p></div>
     </aside>
     <aside className={`poplar-gutter poplar-gutter-progress ${position.height < 450 ? "poplar-gutter-compact" : ""}`} style={{left:position.right, top:position.top, height:position.height, width:position.rightWidth}} aria-label="学习进度">
+      <div className="poplar-today" title="按当天问答的数量与质量估算，界面开着但没问答的时间不计入">
+        <div className="poplar-today-label"><span>今日学习</span><em>按问答估算</em></div>
+        <strong>{formatStudyMinutes(estimateStudyMinutes(progress.activity, progress.today))}</strong>
+      </div>
+      <NextTasks progress={progress} onSendTask={onSendTask} onCoaching={onCoaching} pending={pending} />
       <section className="poplar-toolbox"><div className="poplar-toolbox-title"><strong>学习工具箱</strong><span>快捷入口</span></div>{tools}</section>
       {quickActions}
       <div className="poplar-progress-header"><div><small>YOUR JOURNEY</small><h3>学习足迹</h3></div><span>✳</span></div>
       <div className="poplar-progress-card"><div className="poplar-section-label">核心题 · 复测通过</div><div className="poplar-gutter-count">{passed}<span> / {core}</span><b>{percent}%</b></div><div className="poplar-meter"><i style={{width:`${percent}%`}} /></div></div>
-      <div className="poplar-today"><div className="poplar-section-label">今天的学习 <span>{progress.today}</span></div><div className="poplar-today-grid"><div><b>{progress.queue?.length ?? '—'}</b><small>待复测</small></div><div><b>{progress.paused?.length ?? '—'}</b><small>已暂存</small></div></div><p>{task ? `正在学习 ${task.question}` : progress.paused?.length ? `暂存 ${progress.paused[0].question} · 可恢复` : progress.queue?.length ? '可在对话中开始复测' : progress.canBegin ? '选择领域，开始今天的学习' : '请先完成学习前置条件'}</p></div>
-      <NextTasks progress={progress} onResume={onResume} pending={pending} />
+      <div className="poplar-today"><div className="poplar-section-label">今天的学习 <span>{progress.today}</span></div><div className="poplar-today-grid"><div><b>{progress.queue?.length ?? '—'}</b><small>可复测</small></div><div><b>{progress.paused?.length ?? '—'}</b><small>已暂存</small></div></div><p>{task ? `正在学习 ${task.question}` : progress.paused?.length ? `暂存 ${progress.paused[0].question} · 可恢复` : progress.queue?.length ? '可在对话中开始复测' : progress.canBegin ? '选择领域，开始今天的学习' : '请先完成学习前置条件'}</p></div>
       <div className="poplar-section-title"><strong>最近 7 天</strong><span>学 / 复</span></div><div className="poplar-gutter-days">{dates.map(day => { const events = (progress.activity ?? []).filter(e => e.day === day); return <div key={day}><small>{day.slice(8)}</small><i title="学习" data-on={events.some(e=>e.type==='question.begin')} /><i title="复习" data-on={events.some(e=>e.type==='question.retest'||e.type==='srs.grade')} /></div> })}</div><div className="poplar-day-legend"><span><i /> 学习</span><span><i /> 复习</span></div>
       <div className="poplar-section-title poplar-domain-title"><strong>领域进度</strong><span>已通过 / 核心</span></div>{domains.map((d,i)=><div className="poplar-gutter-domain" key={d.id ?? i}><span>{d.name ?? d.domain ?? d.id}</span><b>{d.passed ?? 0}<em> / {d.core ?? 0}</em></b></div>)}<p className="poplar-data-note">{progress.activityIncomplete ? '记录读取不完整' : 'Obsidian 独立复习可能不显示'}</p>
     </aside>

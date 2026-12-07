@@ -54,16 +54,20 @@ def test_both_gates_can_fail_at_once() -> None:
     assert [gap["gate"] for gap in gaps] == ["学科地图", "知识体系"]
 
 
-def ready_to_close() -> dict:
+def ready_to_close(recited: bool = True) -> dict:
     script = Script()
     script.begin("DB-06", d(0))
     script.cards(EIGHT_CARDS, d(1))
+    if recited:
+        script.recite("DB-06", d(1))
     return replayed(script.events)
 
 
 def test_close_gates_pass_with_all_checks_ok() -> None:
     state = ready_to_close()
-    assert gates.close_gaps(state=state, question=state["questions"]["DB-06"], nodes=[NODE], next_point=ASKABLE, checks=ALL_CHECKS_OK) == []
+    question = state["questions"]["DB-06"]
+    assert gates.close_gaps(state=state, question=question, nodes=[NODE], next_point=ASKABLE, checks=ALL_CHECKS_OK) == []
+    assert gates.close_gaps(state=state, question=question, nodes=[NODE], next_point=ASKABLE, checks=ALL_CHECKS_OK, skeleton_ok=True) == []
 
 
 def test_close_gates_require_every_local_check_to_pass_explicitly() -> None:
@@ -86,10 +90,35 @@ def test_close_gates_list_every_gap_at_once() -> None:
     script.begin("DB-06", d(0))
     state = replayed(script.events)
     gaps = gates.close_gaps(state=state, question=state["questions"]["DB-06"], nodes=[], next_point="重点：溢出细节", checks=ALL_CHECKS_OK)
-    assert [gap["item"] for gap in gaps] == ["卡片数", "节点", "下一复测点"]
+    assert [gap["item"] for gap in gaps] == ["卡片数", "节点", "下一复测点", "收尾复述"]
     assert gaps[0]["missing"] == ["DB-06 现有 0 张，预算 8—12 张，还差 8 张"]
     assert gaps[1]["missing"] == ["至少要绑定一个机制节点"]
     assert "能直接问出口" in gaps[2]["missing"][0]
+    assert "study_recite" in gaps[3]["missing"][0]
+
+
+def test_close_gate_requires_a_recital_and_agreement_with_its_verdict() -> None:
+    """闭环之前至少复述一次；骨架过没过以最后一次复述的结论为准，两边不一致算缺项。"""
+    state = ready_to_close(recited=False)
+    question = state["questions"]["DB-06"]
+    missing = gates.close_gaps(state=state, question=question, nodes=[NODE], next_point=ASKABLE, checks=ALL_CHECKS_OK, skeleton_ok=True)
+    assert [gap["item"] for gap in missing] == ["收尾复述"]
+    # 没复述就无从对照，只报缺这一项，不再多报一条不一致。
+    assert len(missing[0]["missing"]) == 1
+
+    state = ready_to_close()
+    question = state["questions"]["DB-06"]
+    assert gates.close_gaps(state=state, question=question, nodes=[NODE], next_point=ASKABLE, checks=ALL_CHECKS_OK, skeleton_ok=False)[0]["item"] == "收尾复述"
+    # 第一次没过、第二次过了：看最后一次。
+    script = Script()
+    script.begin("DB-06", d(0))
+    script.cards(EIGHT_CARDS, d(0))
+    script.recite("DB-06", d(0), passed=False)
+    script.recite("DB-06", d(0), passed=True)
+    state = replayed(script.events)
+    question = state["questions"]["DB-06"]
+    assert gates.close_gaps(state=state, question=question, nodes=[NODE], next_point=ASKABLE, checks=ALL_CHECKS_OK, skeleton_ok=True) == []
+    assert [gap["item"] for gap in gates.close_gaps(state=state, question=question, nodes=[NODE], next_point=ASKABLE, checks=ALL_CHECKS_OK, skeleton_ok=False)] == ["收尾复述"]
 
 
 def test_history_items_are_the_seven_from_the_readme() -> None:

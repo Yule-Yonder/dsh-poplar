@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createTurnTracker, textOfContent } from '../lib/turn-state.js'
+import { createTurnTracker, isControlMessage, textOfContent } from '../lib/turn-state.js'
 
 test('取文本块：只取 type 为 text 的，用换行拼接', () => {
   assert.equal(textOfContent([{ type: 'text', text: '判定：正确' }]), '判定：正确')
@@ -82,4 +82,13 @@ test('各会话互不影响；销毁后忘掉', () => {
   tracker.forget('b')
   assert.equal(tracker.size(), 0)
   assert.equal(tracker.stateOf('a'), undefined)
+})
+
+test('推进口令：整句是「继续」「开始」才算，带内容的照常算学员消息', () => {
+  for (const text of ['继续', '继续吧', '继续吧。', '开始', '开始！', '开始学习', '下一问', '下一题', '没有了', '好的', '嗯', 'OK', 'ok～', '好']) {
+    assert.equal(isControlMessage(text), true, JSON.stringify(text))
+  }
+  for (const text of ['继续学习一下锁升级', '我不会', '给点提示', '65535', '记录头 5 个字节', '为什么？', '', '   ']) {
+    assert.equal(isControlMessage(text), false, JSON.stringify(text))
+  }
 })

@@ -129,7 +129,7 @@ def test_begin_creates_active_question_with_tier_and_domain_snapshot() -> None:
     assert question["status"] == "进行中"
     assert question["tier"] == "核心"
     assert question["domain"] == STORAGE
-    assert question["attempts"] == [{"start_day": d(0), "verdicts": [], "hints": [], "closed": False}]
+    assert question["attempts"] == [{"start_day": d(0), "verdicts": [], "hints": [], "recitals": [], "closed": False}]
     assert question["nodes"] == []
     assert question["deferrals"] == []
     assert result["days"] == [d(0)]
@@ -223,7 +223,7 @@ def test_second_attempt_starts_clean_and_streak_waits_for_close() -> None:
     question = replayed(script.events)["questions"]["DB-06"]
     assert len(question["attempts"]) == 2
     assert question["attempts"][0]["closed"] is True
-    assert question["attempts"][1] == {"start_day": d(11), "verdicts": [], "hints": [], "closed": False}
+    assert question["attempts"][1] == {"start_day": d(11), "verdicts": [], "hints": [], "recitals": [], "closed": False}
     assert question["fail_streak"] == 3, "连续未通过要留到重学闭环时才清零"
 
 

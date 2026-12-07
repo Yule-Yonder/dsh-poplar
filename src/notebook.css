@@ -1,0 +1,106 @@
+/* 学习笔记本：左栏搜索 + 领域/专题筛选 + 题目列表，右栏选中题的全文。
+   两栏各自滚动，日历同理；问答卡本身的样式在 study-record.css。 */
+.poplar-notebook { display: grid; grid-template-columns: minmax(250px, 310px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; }
+.poplar-notebook-left { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.poplar-notebook-right { min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: light-dark(#c9c4ae, #4c584a) transparent; border-left: 1px solid var(--dock-border); padding: 0 10px 2px 20px; }
+/* 窄窗口两栏上下排，退回由模态正文统一滚动；题目列表限高，题多时在列表里滚，不用滚过整份列表才到详情。 */
+@media (max-width: 860px) {
+  .poplar-notebook { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; }
+  .poplar-notebook-list { flex: none; max-height: 320px; }
+  .poplar-notebook-right { flex: none; overflow: visible; border-left: 0; padding: 16px 0 0; border-top: 1px solid var(--dock-border); }
+}
+
+/* ── 左栏 ── */
+.poplar-notebook-left > input { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 8px 12px; border: 1px solid var(--dock-border); border-radius: 9px; background: var(--dock-bg); color: var(--dock-text); }
+.poplar-notebook-left > input::placeholder { color: var(--dock-muted); }
+.poplar-notebook-left > input:focus { outline: none; border-color: light-dark(#7fa385, #6f9777); box-shadow: 0 0 0 2px light-dark(#dcebd666, #37503c66); }
+.poplar-notebook-count { margin: 0; font-size: 11px; color: var(--dock-muted); }
+.poplar-notebook-facets { display: flex; flex-direction: column; gap: 7px; }
+.poplar-notebook-facet { display: flex; flex-direction: column; gap: 4px; }
+.poplar-notebook-facet > span { font-size: 10px; color: var(--dock-muted); letter-spacing: .04em; }
+.poplar-notebook-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.poplar-notebook-chip { font: inherit; font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--dock-border); background: var(--dock-bg); color: var(--dock-text); cursor: pointer; }
+.poplar-notebook-chip span { margin-left: 4px; font-size: 10px; color: var(--dock-muted); }
+.poplar-notebook-chip[aria-pressed='true'] { color: light-dark(#3e5c46, #d7e6cf); background: light-dark(#dcebd6, #37503c); border-color: light-dark(#b9d3b4, #55705a); }
+.poplar-notebook-chip[aria-pressed='true'] span { color: light-dark(#4f7057, #b2c99f); }
+
+.poplar-notebook-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: light-dark(#c9c4ae, #4c584a) transparent; margin: 0; padding: 0 4px 0 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.poplar-notebook-item { width: 100%; display: flex; flex-direction: column; gap: 3px; text-align: left; font: inherit; padding: 9px 11px; border: 1px solid var(--dock-border); border-radius: 10px; background: var(--dock-bg); color: var(--dock-text); cursor: pointer; }
+.poplar-notebook-item:hover { border-color: light-dark(#b9d3b4, #55705a); }
+.poplar-notebook-item[aria-current] { border-color: light-dark(#7fa385, #6f9777); background: var(--dock-soft); box-shadow: inset 3px 0 0 light-dark(#6f9f6b, #527d55); }
+.poplar-notebook-item-head { display: flex; align-items: center; gap: 8px; }
+.poplar-notebook-item-head b { font-size: 12px; color: light-dark(#42624a, #cfe3c8); letter-spacing: .02em; }
+.poplar-notebook-item-title { font-size: 12px; font-weight: 600; line-height: 1.5; }
+.poplar-notebook-item-meta, .poplar-notebook-snippet { font-size: 11px; color: var(--dock-muted); line-height: 1.6; }
+.poplar-notebook-snippet i { font-style: normal; margin-right: 5px; padding: 0 5px; border-radius: 4px; background: var(--dock-soft); font-size: 10px; }
+.poplar-notebook-empty { padding: 12px 6px; font-size: 12px; line-height: 1.7; color: var(--dock-muted); }
+
+/* ── 右栏 ── */
+.poplar-notebook-detail { display: flex; flex-direction: column; gap: 12px; transition: opacity .15s ease; }
+.poplar-notebook-detail[data-stale] { opacity: .45; }
+.poplar-notebook-placeholder { margin: 0; padding: 22px 18px; border-radius: 12px; background: var(--dock-soft); border: 1px solid light-dark(#e9e3d3, #465243); font-size: 12px; line-height: 1.7; color: var(--dock-muted); }
+.poplar-notebook-note { display: flex; flex-direction: column; gap: 14px; }
+.poplar-notebook-note-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--dock-border); }
+.poplar-notebook-note-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.poplar-notebook-note-line b { font-size: 13px; color: light-dark(#42624a, #cfe3c8); letter-spacing: .02em; }
+.poplar-notebook-note-head h3 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.45; color: var(--dock-text); }
+.poplar-notebook-note-head p { margin: 0; }
+.poplar-notebook-tag { font-size: 10px; font-weight: 600; padding: 0 7px; border-radius: 999px; border: 1px solid var(--dock-border); color: var(--dock-muted); }
+.poplar-notebook-block { display: flex; flex-direction: column; gap: 7px; }
+.poplar-notebook-block h4 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 12px; font-weight: 650; color: var(--dock-text); letter-spacing: .03em; }
+.poplar-notebook-block h4 small { font-size: 11px; font-weight: 400; color: var(--dock-muted); letter-spacing: 0; }
+/* 「叫法 + 内容」的一行，左列宽度和问答卡对齐。 */
+.poplar-notebook-material { margin: 0; display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 0 8px; font-size: 12px; line-height: 1.65; }
+.poplar-notebook-material b { font-size: 10px; font-weight: 600; color: var(--dock-muted); letter-spacing: .04em; }
+.poplar-notebook-material span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.poplar-notebook-missing { margin: 0; padding: 6px 2px; font-size: 11px; font-style: italic; color: var(--dock-muted); }
+/* 折叠区标题前的箭头自己画，浏览器默认的小三角去掉（不然两个叠在一起）。 */
+.poplar-notebook-fold > summary { cursor: pointer; font-size: 11px; font-weight: 600; color: var(--dock-muted); user-select: none; list-style: none; }
+.poplar-notebook-fold > summary::-webkit-details-marker { display: none; }
+.poplar-notebook-fold > summary::before { content: "▸"; display: inline-block; margin-right: 5px; transition: transform .15s ease; }
+.poplar-notebook-fold[open] > summary::before { transform: rotate(90deg); }
+.poplar-notebook-fold[open] > summary { margin-bottom: 6px; }
+.poplar-notebook-retest { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border-radius: 9px; background: var(--dock-soft); border: 1px solid var(--dock-border); }
+.poplar-notebook-retest > p { margin: 0; }
+.poplar-notebook-deferrals { margin: 0; padding-left: 18px; font-size: 11px; color: var(--dock-muted); line-height: 1.7; }
+.poplar-notebook-nodes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.poplar-notebook-nodes li { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--dock-border); background: var(--dock-bg); }
+.poplar-notebook-nodes span { font-size: 10px; color: var(--dock-muted); }
+.poplar-notebook-cards { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.poplar-notebook-cards li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--dock-soft); border: 1px solid var(--dock-border); font-size: 12px; line-height: 1.6; }
+.poplar-notebook-card-front { font-weight: 600; }
+.poplar-notebook-card-back { color: var(--dock-muted); }
+.poplar-notebook-cards .poplar-notebook-tag { align-self: flex-start; }
+.poplar-notebook-notes { display: flex; flex-direction: column; gap: 6px; }
+/* 一条收尾备注：左边一条竖线，鼠标移上去出操作入口，和问答卡一致。 */
+.poplar-note { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 6px 0; border-radius: 8px; border: 1px solid transparent; }
+.poplar-note:hover { border-color: var(--dock-border); background: var(--dock-soft); }
+.poplar-note[data-hidden] { opacity: .55; border-style: dashed; border-color: var(--dock-border); }
+.poplar-note[data-hidden]:hover, .poplar-note[data-hidden]:focus-within { opacity: 1; }
+.poplar-note blockquote { margin: 0; padding: 0 0 0 12px; border-left: 3px solid light-dark(#a8c7a0, #3f5c43); font-size: 12px; line-height: 1.7; }
+
+/* ── 学员自己的操作：打标记、改文字、对照原文 ── */
+/* 操作的结果贴在右栏顶上：滚到下面改文字，也看得到「保存了」还是「没保存上」。 */
+.poplar-notebook-flash { position: sticky; top: 0; z-index: 3; margin: 0 0 6px; border-radius: 9px; background: var(--dock-bg); box-shadow: 0 2px 8px light-dark(#54492b14, #0004); }
+.poplar-notebook-flash[data-failed] { color: light-dark(#b3423f, #f0a09d); }
+.poplar-notebook-item-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.poplar-marks-editor, .poplar-record-editor, .poplar-originals { display: flex; flex-direction: column; gap: 7px; margin: 2px 0 4px; padding: 9px 11px; border-radius: 9px; border: 1px solid light-dark(#b9d3b4, #55705a); background: var(--dock-soft); font-size: 12px; }
+.poplar-marks-add { display: flex; gap: 6px; }
+.poplar-marks-add input { flex: 1; min-width: 0; font: inherit; font-size: 11px; padding: 3px 10px; border: 1px solid var(--dock-border); border-radius: 999px; background: var(--dock-bg); color: var(--dock-text); }
+.poplar-marks-add input::placeholder { color: var(--dock-muted); }
+.poplar-marks-add input:focus { outline: none; border-color: light-dark(#7fa385, #6f9777); box-shadow: 0 0 0 2px light-dark(#dcebd666, #37503c66); }
+.poplar-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.poplar-editor-actions > span { margin-right: auto; font-size: 10px; color: var(--dock-muted); }
+.poplar-editor-actions button, .poplar-original > button, .poplar-marks-add > button { font: inherit; font-size: 11px; font-weight: 600; padding: 3px 11px; border-radius: 999px; border: 1px solid var(--dock-border); background: var(--dock-bg); color: var(--dock-text); cursor: pointer; }
+.poplar-editor-actions button:hover:not(:disabled), .poplar-original > button:hover:not(:disabled), .poplar-marks-add > button:hover:not(:disabled) { border-color: light-dark(#7fa385, #6f9777); }
+.poplar-editor-actions button:disabled, .poplar-original > button:disabled, .poplar-marks-add > button:disabled { opacity: .5; cursor: default; }
+.poplar-editor-field { display: flex; flex-direction: column; gap: 3px; }
+.poplar-editor-field > b { font-size: 10px; font-weight: 600; color: var(--dock-muted); letter-spacing: .04em; }
+.poplar-editor-field > b small { margin-left: 8px; font-weight: 400; letter-spacing: 0; overflow-wrap: anywhere; }
+.poplar-editor-field textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; line-height: 1.65; padding: 6px 9px; border: 1px solid var(--dock-border); border-radius: 8px; background: var(--dock-bg); color: var(--dock-text); resize: vertical; }
+.poplar-editor-field textarea:focus { outline: none; border-color: light-dark(#7fa385, #6f9777); box-shadow: 0 0 0 2px light-dark(#dcebd666, #37503c66); }
+.poplar-editor-hint { margin: 0; font-size: 10px; color: var(--dock-muted); }
+.poplar-original { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 10px; border-radius: 8px; border: 1px dashed var(--dock-border); background: var(--dock-bg); }
+.poplar-original > b { font-size: 10px; font-weight: 600; color: var(--dock-muted); }
+.poplar-original > b span { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--dock-soft); font-weight: 400; }
+.poplar-original > p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--dock-muted); white-space: pre-wrap; overflow-wrap: anywhere; }

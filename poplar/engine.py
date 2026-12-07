@@ -21,14 +21,14 @@ import copy
 import json
 import re
 from collections.abc import Callable, Iterable
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from . import cards, curriculum, gates, graph, jsonio, queue
 from .errors import Code, EngineError
 from .events import Event, Journal, day_of, now_local  # noqa: F401  now_local 是默认时钟
-from .ids import MAX_CARD_ID_LENGTH, identifier
+from .ids import MAX_CARD_ID_LENGTH, flag, identifier
 from .state import (
     checkpoint_position,
     current_task,
@@ -44,7 +44,7 @@ from .state import (
     step,
     task_is_paused,
 )
-from .vocab import EventType, NodeKind, QuestionStatus, SectionStatus, SrsRating, Tier, VocabError
+from .vocab import EventType, NodeKind, QuestionStatus, SectionStatus, SrsRating, Tier, VocabError, event_label
 
 __all__ = ["Engine", "domain_report"]
 
@@ -75,6 +75,19 @@ def _schedule_date(value: object, field: str) -> str:
         except ValueError:
             pass
     raise EngineError(Code.BAD_EVENT, f"{field} 要写成真实存在的日期（YYYY-MM-DD）", field=field, got=value)
+
+
+def _moment(value: object) -> datetime:
+    """带时区的时刻（ISO 8601）。补录历史复述时用它写下当时的时刻。"""
+    if not isinstance(value, str):
+        raise EngineError(Code.BAD_EVENT, "at 要写成带时区的时间（ISO 8601）", field="at", got=value)
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise EngineError(Code.BAD_EVENT, "at 要写成带时区的时间（ISO 8601）", field="at", got=value) from error
+    if moment.utcoffset() is None:
+        raise EngineError(Code.BAD_EVENT, "at 要带时区", field="at", got=value)
+    return moment
 
 
 def _comment_number(value: object, field: str, *, integer: bool = False, minimum: int = 0) -> int | float:
@@ -115,6 +128,44 @@ def domain_report(state: dict[str, Any], bank: dict[str, Any]) -> list[dict[str,
 
 def _vocab_error(error: VocabError) -> EngineError:
     return EngineError(Code.VOCAB, str(error), vocab=error.vocab, allowed=error.allowed)
+
+
+#: 笔记本标注能指到的记录，和这一类记录上能改的文字。整道题不用事件指（命令里不带 ``target``），
+#: 所以这里没有「开始」。收尾复述的逐句批改另算：``corrections.3.note`` 是第 3 条的批注。
+_NOTEBOOK_TARGETS: dict[str, tuple[str, ...]] = {
+    EventType.QUESTION_VERDICT: ("ask", "answer", "reason"),
+    EventType.QUESTION_HINT: ("note",),
+    EventType.QUESTION_RECITE: ("ask", "answer", "note"),
+    EventType.QUESTION_RETEST: ("ask", "answer", "reason"),
+    EventType.SESSION_WRAP_UP: ("note",),
+}
+#: 一个标记最多几个字、一条记录最多几个标记、改写的一段文字最多几个字。
+NOTEBOOK_MARK_LENGTH = 12
+NOTEBOOK_MARK_LIMIT = 6
+NOTEBOOK_TEXT_LIMIT = 20000
+_CORRECTION_FIELD = re.compile(r"^corrections\.(\d+)\.note$")
+
+
+def _marks(value: object) -> list[str]:
+    """标记清单：每个去掉首尾空白，空项略过，重复的只留一个，先来后到。"""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        raise EngineError(Code.BAD_EVENT, "marks 要是标记的列表", field="marks", got=value)
+    marks: list[str] = []
+    for item in value:
+        mark = item.strip() if isinstance(item, str) else None
+        if mark is None:
+            raise EngineError(Code.BAD_EVENT, "每个标记都要是一段文字", field="marks", got=item)
+        if not mark:
+            continue
+        if len(mark) > NOTEBOOK_MARK_LENGTH or any(ord(char) < 32 for char in mark):
+            raise EngineError(
+                Code.BAD_EVENT, f"一个标记最多 {NOTEBOOK_MARK_LENGTH} 个字，中间不能换行", field="marks", got=mark,
+            )
+        if mark not in marks:
+            marks.append(mark)
+    if len(marks) > NOTEBOOK_MARK_LIMIT:
+        raise EngineError(Code.BAD_EVENT, f"一条记录最多打 {NOTEBOOK_MARK_LIMIT} 个标记", field="marks", got=marks)
+    return marks
 
 
 class Engine:
@@ -546,11 +597,22 @@ class Engine:
             "next": "先挡住画布，只念题干的第一个问句；学员每答一次，用 study_verdict 记判定。",
         }
 
-    def verdict(self, question_id: str, kind: object, verdict: object, *, point: str = "", reason: str = "") -> dict[str, Any]:
-        """记一次判定。"""
+    def verdict(
+        self,
+        question_id: str,
+        kind: object,
+        verdict: object,
+        *,
+        point: str = "",
+        reason: str = "",
+        ask: str = "",
+        answer: str = "",
+    ) -> dict[str, Any]:
+        """记一次判定。``ask`` 是这次问了什么，``answer`` 是学员的原话，逐字照录，回看时用。"""
         question_id = identifier(question_id, "题号")
         event = self.journal.make(EventType.QUESTION_VERDICT, {
             "question": question_id, "kind": kind, "verdict": verdict, "point": _text(point), "reason": _text(reason),
+            "ask": _text(ask), "answer": _text(answer),
         })
         state = self._commit([event])
         return {"question": self._question_view(state, question_id)}
@@ -561,6 +623,239 @@ class Engine:
         event = self.journal.make(EventType.QUESTION_HINT, {"question": question_id, "level": level, "note": _text(note)})
         state = self._commit([event])
         return {"question": self._question_view(state, question_id)}
+
+    def recite(
+        self,
+        question_id: str,
+        *,
+        answer: str,
+        verdict: object,
+        passed: bool,
+        corrections: Iterable[dict[str, Any]],
+        ask: str = "",
+        note: str = "",
+        backfill: bool = False,
+        attempt: int | None = None,
+        day: str | None = None,
+        at: str | None = None,
+    ) -> dict[str, Any]:
+        """记一次收尾复述：学员口述的原话、整段的判定与结论、逐句批改。
+
+        逐句批改必带，至少一条：口述对过没对过，全靠它回看。一次学习可以复述几次：没通过就按批改补讲缺口，再让学员口述，每次各记一条。
+        ``backfill`` 给已经闭环的学习追记复述（历史回填）：``attempt`` 是补到第几次学习，
+        ``day`` 是那次复述所在的学习日，``at`` 是当时的时刻。补录只给迁移和回填脚本用，薄壳不把它做成工具。
+        """
+        question_id = identifier(question_id, "题号")
+        data: dict[str, Any] = {
+            "question": question_id, "ask": _text(ask), "answer": _text(answer), "verdict": verdict, "passed": passed,
+            "corrections": [dict(item) if isinstance(item, dict) else item for item in corrections], "note": _text(note),
+        }
+        moment: datetime | None = None
+        if not backfill and (day is not None or at is not None):
+            raise EngineError(Code.BAD_EVENT, "只有补录（backfill）才能指定 day 和 at", question=question_id)
+        if backfill:
+            data["backfill"] = True
+            if attempt is None:
+                raise EngineError(Code.BAD_EVENT, "补录收尾复述要带 attempt：补到第几次学习（从 1 起）", question=question_id)
+            data["attempt"] = attempt
+            moment = _moment(at) if at is not None else None
+            if day is None and moment is not None:
+                day = day_of(moment)
+        if day is not None:
+            day = _schedule_date(day, "day")
+        state = self._commit([self.journal.make(EventType.QUESTION_RECITE, data, at=moment, day=day)])
+        recital = next(
+            (
+                {"attempt": number, **recital}
+                for number, item in enumerate(state["questions"][question_id]["attempts"], start=1)
+                for recital in item.get("recitals", [])
+                if recital["seq"] == state["seq"]
+            ),
+            None,
+        )
+        if recital["passed"]:
+            follow_up = f"第 {recital['round']} 次收尾复述通过。下一步做闭环检查（study_close action=check），缺什么补什么。"
+        else:
+            follow_up = f"第 {recital['round']} 次收尾复述没通过：按逐句批改里的缺口补讲，再让学员重新口述，用 study_recite 记下一次。"
+        return {"question": self._question_view(state, question_id), "recital": recital, "next": follow_up}
+
+    def annotate(self, question_id: str, *, target: int, ask: str = "", answer: str = "", index: int | None = None) -> dict[str, Any]:
+        """给一条已有的判定补上当时问了什么、学员怎么答的。不改状态，不算学习活动。
+
+        ``target`` 是那条事件在日志里的序号。补的是复测事件里的判定时，一条事件带好几条，
+        要用 ``index`` 指明是第几条（从 0 起）。同一条判定可以再补，后补的盖先补的。
+        """
+        question_id = identifier(question_id, "题号")
+        if not _text(ask) and not _text(answer):
+            raise EngineError(Code.BAD_EVENT, "补录原话至少要带 ask（问了什么）或 answer（学员原话）之一", question=question_id)
+        kind, event_day = self._annotation_target(question_id, target, index)
+        data: dict[str, Any] = {"question": question_id, "target": target, "ask": _text(ask), "answer": _text(answer)}
+        if kind == EventType.QUESTION_RETEST:
+            data["index"] = index
+
+        def verify(_state: dict[str, Any]) -> None:
+            self._annotation_target(question_id, target, index)
+
+        self._commit([self.journal.make(EventType.QUESTION_ANNOTATE, data, day=event_day)], check=verify)
+        return {
+            "question": self._question_view(self.state(), question_id),
+            "annotated": {"seq": target, "type": kind, "day": event_day},
+            "next": "已给这条判定补上原话。",
+        }
+
+    def _annotation_target(self, question_id: str, target: object, index: object) -> tuple[str, str]:
+        """要补录的那条事件：类型和学习日。不是这道题的判定事件、或者指不清是哪一条，都拒绝。"""
+        if isinstance(target, bool) or not isinstance(target, int):
+            raise EngineError(Code.BAD_EVENT, "target 要是那条判定事件的序号", question=question_id, target=target)
+        event = next((item for item in self.journal.read() if item.seq == target), None)
+        if event is None or event.type not in (EventType.QUESTION_VERDICT, EventType.QUESTION_RETEST):
+            raise EngineError(Code.NOT_FOUND, f"第 {target} 条事件不是判定事件", question=question_id, target=target)
+        if event.data.get("question") != question_id:
+            raise EngineError(
+                Code.BAD_EVENT, f"第 {target} 条事件不是 {question_id} 的判定", question=question_id, target=target,
+                owner=event.data.get("question"),
+            )
+        if event.type == EventType.QUESTION_VERDICT and index is not None:
+            raise EngineError(Code.BAD_EVENT, "这条事件只有一条判定，不需要 index", question=question_id, target=target)
+        if event.type == EventType.QUESTION_RETEST:
+            verdicts = event.data.get("verdicts")
+            verdicts = verdicts if isinstance(verdicts, list) else []
+            if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(verdicts):
+                raise EngineError(
+                    Code.BAD_EVENT, "这条复测事件带好几条判定，要用 index 指明补的是第几条（从 0 起）",
+                    question=question_id, target=target, count=len(verdicts),
+                )
+        return event.type, event.day
+
+    # ── 笔记本标注 ─────────────────────────────────────────────────────────
+
+    def notebook_mark(
+        self, target: int | None = None, *, question_id: str = "", index: int | None = None, marks: Iterable[object] = (),
+    ) -> dict[str, Any]:
+        """给整道题或一条学习记录打标记：学员在笔记本里自己起的标签，用来筛、用来找。
+
+        一次给全，后写的盖先写的；空列表是清掉。不改状态，不算学习活动。
+        ``target`` 是那条事件在日志里的序号，不带就是整道题（这时要带 ``question_id``）。
+        """
+        marks = _marks(marks)
+        record = self._notebook_write(EventType.NOTEBOOK_MARK, target, question_id, index, {"marks": marks})
+        return {"record": record, "marks": marks, "next": f"已打上标记：{'、'.join(marks)}。" if marks else "已清掉标记。"}
+
+    def notebook_hide(
+        self, target: int | None = None, *, question_id: str = "", index: int | None = None, hidden: bool = True,
+    ) -> dict[str, Any]:
+        """在笔记本里隐藏整道题或一条记录——学员眼里的「删除」。再写一次 ``hidden=False`` 就恢复。
+
+        隐藏的只是显示：笔记本和日历当天总结里不再出现，学习状态、进度、复测队列都不变。
+        """
+        hidden = flag(hidden, "hidden")
+        record = self._notebook_write(EventType.NOTEBOOK_HIDE, target, question_id, index, {"hidden": hidden})
+        return {"record": record, "hidden": hidden, "next": "已隐藏：笔记本和日历里不再显示。" if hidden else "已恢复显示。"}
+
+    def notebook_revise(
+        self, target: int | None = None, *, question_id: str = "", index: int | None = None, field: str = "", text: str = "",
+    ) -> dict[str, Any]:
+        """改一条记录上的文字（问、我的回答、批改、备注、逐句批改的批注）：显示用新文字，原文留在日志里。
+
+        ``field`` 是改哪一段，``text`` 留空是恢复原文。判定的档位（正确 / 部分正确 / 错误）和过没过是引擎的状态，不在这里改。
+        """
+        if target is None:
+            raise EngineError(Code.BAD_EVENT, "改文字要带 target：改的是哪条记录", question=question_id)
+        field = _text(field)
+        text = _text(text)
+        if not field:
+            raise EngineError(Code.BAD_EVENT, "改文字要带 field：改的是哪一段", target=target)
+        if len(text) > NOTEBOOK_TEXT_LIMIT:
+            raise EngineError(Code.BAD_EVENT, f"一段文字最多 {NOTEBOOK_TEXT_LIMIT} 个字", field="text", length=len(text))
+        restore = not text
+        change = {"field": field, "restore": True} if restore else {"field": field, "text": text}
+        record = self._notebook_write(EventType.NOTEBOOK_REVISE, target, question_id, index, change)
+        return {"record": record, "field": field, "restored": restore, "next": "已恢复原文。" if restore else "已保存修改，原文留着，随时能恢复。"}
+
+    def _notebook_write(
+        self, event_type: str, target: object, question_id: str, index: object, change: dict[str, Any],
+    ) -> dict[str, Any]:
+        """笔记本标注公共的部分：认出标注的对象，锁内再核一遍，追加一条事件。
+
+        这三类事件不注册状态处理器：只进日志，读的时候由适配层并进它指的那条记录。
+        """
+        question_id = identifier(question_id, "题号") if question_id else ""
+        record, event_day = self._notebook_target(target, question_id, index, change.get("field"))
+        data: dict[str, Any] = {"question": question_id, **change}
+        if target is not None:
+            data["target"] = target
+            if index is not None:
+                data["index"] = index
+
+        def verify(state: dict[str, Any]) -> None:
+            self._notebook_target(target, question_id, index, change.get("field"), state=state)
+
+        self._commit([self.journal.make(event_type, data, day=event_day)], check=verify)
+        return record
+
+    def _notebook_target(
+        self, target: object, question_id: str, index: object, field: str | None = None, *, state: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any], str | None]:
+        """笔记本标注的对象和它所在的学习日：不带 ``target`` 是整道题，带就是那条事件。
+
+        指不清是哪一条、不是这道题的记录、要改的文字在这类记录上没有，都拒绝。
+        """
+        if target is None:
+            if not question_id:
+                raise EngineError(Code.BAD_EVENT, "标注整道题要带 question_id；标注一条记录要带 target（那条事件的序号）")
+            current = self.state() if state is None else state
+            if question_id not in current["questions"]:
+                raise EngineError(Code.NOT_FOUND, f"{question_id} 还没有学习记录，没有可标注的内容", question=question_id)
+            return {"question": question_id}, None
+        if isinstance(target, bool) or not isinstance(target, int):
+            raise EngineError(Code.BAD_EVENT, "target 要是那条事件的序号", target=target)
+        event = next((item for item in self.journal.read() if item.seq == target), None)
+        if event is None or event.type not in _NOTEBOOK_TARGETS:
+            raise EngineError(Code.NOT_FOUND, f"第 {target} 条事件不是能标注的学习记录", target=target)
+        if event.type == EventType.SESSION_WRAP_UP:
+            if question_id:
+                raise EngineError(Code.BAD_EVENT, "当天收尾备注不属于某一道题，不要带 question_id", target=target)
+        elif not question_id:
+            raise EngineError(Code.BAD_EVENT, "标注一条记录要带 question_id：它是哪道题的", target=target)
+        elif event.data.get("question") != question_id:
+            raise EngineError(
+                Code.BAD_EVENT, f"第 {target} 条事件不是 {question_id} 的记录",
+                question=question_id, target=target, owner=event.data.get("question"),
+            )
+        if event.type == EventType.QUESTION_RETEST:
+            verdicts = event.data.get("verdicts")
+            verdicts = verdicts if isinstance(verdicts, list) else []
+            if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(verdicts):
+                raise EngineError(
+                    Code.BAD_EVENT, "这条复测事件带好几条判定，要用 index 指明是第几条（从 0 起）",
+                    target=target, count=len(verdicts),
+                )
+        elif index is not None:
+            raise EngineError(Code.BAD_EVENT, "这条事件只有一条记录，不需要 index", target=target)
+        if field is not None:
+            self._notebook_field(event, field)
+        record: dict[str, Any] = {"seq": target, "type": event.type}
+        if index is not None:
+            record["index"] = index
+        return record, event.day
+
+    @staticmethod
+    def _notebook_field(event: Event, field: str) -> None:
+        """要改的是这类记录上的哪段文字。判定、过没过是引擎的状态，不在这里改。"""
+        correction = _CORRECTION_FIELD.fullmatch(field)
+        if correction is not None:
+            corrections = event.data.get("corrections") if event.type == EventType.QUESTION_RECITE else None
+            corrections = corrections if isinstance(corrections, list) else []
+            number = int(correction.group(1))
+            if number >= len(corrections):
+                raise EngineError(
+                    Code.NOT_FOUND, f"这次收尾复述只有 {len(corrections)} 条逐句批改，改不了第 {number} 条（从 0 起）",
+                    target=event.seq, count=len(corrections),
+                )
+            return
+        if field not in _NOTEBOOK_TARGETS[event.type]:
+            names = [*_NOTEBOOK_TARGETS[event.type], *(["corrections.N.note"] if event.type == EventType.QUESTION_RECITE else [])]
+            raise EngineError(Code.BAD_EVENT, f"{event_label(event.type)}上没有「{field}」这段文字", target=event.seq, allowed=names)
 
     def question_pause(self, question_id: str, *, mode: str, next_point: str) -> dict[str, Any]:
         """暂存一项已经开始的任务，留下已提交判定与续接位置。"""
@@ -665,7 +960,7 @@ class Engine:
             """闭环门槛的缺项一次列全。锁外先查一遍，为的是给出完整清单；锁内再查一遍，防并发。"""
             gaps = gates.close_gaps(
                 state=current, question=current["questions"][question_id], nodes=snapshots,
-                next_point=next_point, checks=checks or {},
+                next_point=next_point, checks=checks or {}, skeleton_ok=skeleton_ok,
             )
             if gaps:
                 raise EngineError(
@@ -701,6 +996,7 @@ class Engine:
             records.append({
                 "kind": item.get("kind"), "verdict": item.get("verdict"),
                 "point": _text(item.get("point")), "reason": _text(item.get("reason")),
+                "ask": _text(item.get("ask")), "answer": _text(item.get("answer")),
             })
         data: dict[str, Any] = {"question": question_id, "verdicts": records, "done": bool(done)}
         if next_point is not None:

@@ -12,9 +12,11 @@ import zImport from '@deepseek-ai/schemastery'
 import { createConfigSchema, resolveConfig } from './lib/config.js'
 import { createGuard, createLayoutCache, protectedCall } from './lib/guard.js'
 import { createHooks } from './lib/hooks.js'
+import { createCoaching } from './lib/coaching.js'
 import { engineArgv, callEngine } from './lib/python.js'
 import { createStudyRoutes } from './lib/routes.js'
-import { createPersistedCwd, createSessionResolver, sessionCwdOf, studyRootOf } from './lib/session.js'
+import { createPersistedCwd, createSessionResolver, SessionError, sessionCwdOf, studyRootOf } from './lib/session.js'
+import { createStudyCapture } from './lib/study-capture.js'
 import { createTools, RECORDING_TOOLS } from './lib/tools.js'
 
 /** dsh 的 schemastery 默认导出是可调用的；容忍命名空间外包装。 */
@@ -23,6 +25,9 @@ const z = typeof zImport === 'function' ? zImport : zImport?.default ?? zImport
 /** 送给模型的消息，来源标成本插件。 */
 const notice = (text) =>
   createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'plugin:dsh-poplar' } })
+
+const isMain = (session) => Boolean(session && session.header?.origin !== 'subagent'
+  && session.header?.parentSession === undefined && session.header?.isSeeded !== true)
 
 /** cordis 行的插件名。 */
 export const name = 'dsh-poplar'
@@ -42,9 +47,10 @@ const OPENING_HEAD =
 
 /** 轮次结束前的提醒。提醒的时机（本轮立刻生效还是留到下一轮）要在 dsh 界面里实测后由学员定。 */
 const REMINDER = [
-  '【白杨 Poplar · 学习引擎】本轮学员发来了消息，但学习引擎没有收到任何判定或提示记录。',
+  '【白杨 Poplar · 学习引擎】本轮学员发来了消息，但学习引擎没有收到任何判定、提示或收尾复述的记录。',
   '学员刚才如果是在作答（试答、回答引导提问、复测）：先给出明确判定，再用 study_verdict（复测用 study_retest）'
-    + '把逐问判定和理由记进引擎，然后才能继续讲解。',
+    + '把逐问判定、理由和问答的原话（ask、answer）记进引擎，然后才能继续讲解。',
+  '学员如果是在做收尾复述（用自己的话口述作答骨架）：用 study_recite 记下口述的完整原话和逐句批改。',
   '学员如果只是在追问概念、闲聊，或者还没开始作答：不用记录，照常回答。',
 ].join('\n')
 
@@ -67,6 +73,19 @@ export function apply(ctx, config) {
     getWorkingDirectory: () => ctx.get('workingDirectory'),
     persistedCwd: createPersistedCwd(),
   })
+  const resolveRoot = async (session) => studyRootOf((await sessionResolver.resolve(session)).cwd)
+  const coaching = createCoaching({ readArchive: (root, days) => capture.read(root, days) })
+  const capture = createStudyCapture({
+    resolveRoot: async session => {
+      try { return await resolveRoot(session) } catch (error) {
+        if (error?.name !== 'SessionError') throw error
+        return undefined
+      }
+    },
+    isReviewing: (root, sessionId) => Boolean(coaching.active(root, sessionId)),
+    logger,
+  })
+  ctx.effect(() => () => coaching.close(), 'dsh-poplar: 复盘本地存储')
 
   /** 守卫的保护清单，按学习库根缓存；权威在学习库的适配层，由自检（`ping`）带回来。 */
   const layouts = createLayoutCache()
@@ -85,6 +104,19 @@ export function apply(ctx, config) {
   const call = async (command, session, input, signal) => {
     try {
       signal?.throwIfAborted?.()
+      if (command === 'learning_review_evidence' || command === 'learning_review_draft') {
+        if (!isMain(session) || !session.id) throw new SessionError('请在主学习会话中使用复盘')
+        const root = await resolveRoot(session)
+        const action = command === 'learning_review_evidence' ? 'evidence' : 'draft'
+        signal?.throwIfAborted?.()
+        try {
+          return await coaching.modelAction(root, String(session.id), action, input, signal)
+        } catch (error) {
+          if (signal?.aborted) throw error
+          logger?.warn?.('dsh-poplar: 读取或保存学习方式复盘失败')
+          return { ok: false, error: { code: 'REVIEW_STORAGE', message: '本地复盘数据暂时无法读取或保存，请稍后重试' } }
+        }
+      }
       const { cwd } = await sessionResolver.resolve(session)
       const result = await runAt(cwd, command, input, signal)
       if (command === 'ping' && result.ok === true) layouts.remember(result.data?.studyRoot, result.data?.protected)
@@ -96,12 +128,15 @@ export function apply(ctx, config) {
     }
   }
 
-  // 桌面与 Web 宿主就绪后注册只读路由；无 Web 服务的宿主仍可使用学习工具。
+  // 桌面与 Web 宿主就绪后注册路由。
   ctx.inject(['webServer', 'connection'], (web) => {
     const routes = createStudyRoutes({
       connection: web.connection,
-      resolveRoot: async (sessionId) => studyRootOf((await sessionResolver.resolve(sessionId)).cwd),
+      resolveRoot,
       runAt,
+      coaching,
+      capture,
+      isCoachingSession: (sessionId) => isMain(ctx.sessions.get(sessionId)),
       runExploration: (root, action, input, signal) => callEngine({ cwd: root, argv: ['-m', 'tutor.explorations', '--root', root, action], input, signal, timeoutMs: resolved.timeoutMs }),
       runExpansion: (root, action, input, signal) => callEngine({ cwd: root, argv: ['-m', 'tutor.expansion_cli', action], input: { ...input, root }, signal, timeoutMs: ['prepare', 'prepare-domain'].includes(action) ? 110000 : resolved.timeoutMs }),
       logger,
@@ -163,6 +198,22 @@ export function apply(ctx, config) {
     }
   }), 'dsh-poplar: guard (pre-execute)')
 
+  // 只在真实学员消息入模时追加当前快照。确认、修改或撤销后，正在使用的会话也能读到最新规则。
+  ctx.effect(() => ctx.on('agent/pre-step', async ({ agent, messages, signal }, next) => {
+    const decision = await next()
+    const session = agent?.session
+    if (decision.kind !== 'enter' || !isMain(session) || !messages?.some(message => message.source?.kind === 'user') || signal?.aborted) return decision
+    try {
+      const root = await resolveRoot(session)
+      const instructions = coaching.instructions(root, String(session.id))
+      if (!instructions || signal?.aborted) return decision
+      return { ...decision, messages: [...decision.messages, notice(instructions)] }
+    } catch (error) {
+      if (error?.name !== 'SessionError') logger?.warn?.('dsh-poplar: 本轮无法读取复盘或辅导规则')
+      return decision
+    }
+  }, { global: true }), 'dsh-poplar: 辅导规则')
+
   // ── 两处事件：开场注入、轮次结束前提醒 ─────────────────────────────────
   createHooks({
     ctx,
@@ -174,10 +225,24 @@ export function apply(ctx, config) {
         return undefined
       }
       const summary = typeof result.data?.summary === 'string' ? result.data.summary.trim() : ''
-      return summary === '' ? undefined : `${OPENING_HEAD}\n${summary}`
+      let reviewNotice = ''
+      try {
+        const root = await resolveRoot(agent.session)
+        const { reviews } = coaching.list(root, String(agent.session.id), result.data.learning_cycle)
+        if (reviews.length) reviewNotice = `有 ${reviews.length} 项学习方式复盘待办。开场简短提醒一次，学员可以继续正常学习；由学员在白杨待办中打开复盘。`
+      } catch {
+        logger?.warn?.('dsh-poplar: 开场无法读取学习方式复盘待办')
+      }
+      return [OPENING_HEAD, summary, reviewNotice].filter(Boolean).join('\n')
     },
     // 有题闭环进行中、或有复测没做完，本轮就要留意有没有漏记判定。取不到状态按「没有」处理。
     isActive: async (session) => {
+      try {
+        const root = await resolveRoot(session)
+        if (coaching.active(root, String(session.id))) return false
+      } catch (error) {
+        if (error?.name === 'SessionError') return false
+      }
       const result = await call('status', session, {})
       return result.ok === true && result.data?.ongoing === true
     },
@@ -185,6 +250,7 @@ export function apply(ctx, config) {
     isRecordingTool: (toolName) => RECORDING_TOOLS.has(toolName),
     logger,
     createMessage: notice,
+    capture,
   })
 
   logger?.info?.('dsh-poplar: 宿主半区已挂载（引擎调用超时 %s 毫秒）', resolved.timeoutMs)

@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 
 from poplar import jsonio
-from poplar.engine import Engine, domain_report
+from poplar.engine import NOTEBOOK_TEXT_LIMIT, Engine, domain_report
 from poplar.errors import EngineError
 from support import ASKABLE
 
@@ -90,12 +90,24 @@ def add_card(engine: Engine, node_id: str, question: str | None = "DB-06", **opt
     return engine.card_add(node_id, source="误区", front=f"{node_id} 的卡面", back="答案", question_id=question, **options)
 
 
+SPOKEN = "一行记录分四段：变长长度列表、NULL 位图、记录头、真实数据。记录头是解析的锚点。"
+
+
+def recite(engine: Engine, question: str = "DB-06", *, passed: bool = True, **options) -> dict:
+    """记一次收尾复述。闭环之前至少要有一次，夹具默认记通过的那一次。"""
+    return engine.recite(
+        question, answer=SPOKEN, verdict="正确" if passed else "部分正确", passed=passed,
+        corrections=[{"quote": "一行记录分四段", "verdict": "正确", "note": "顺序对"}], **options,
+    )
+
+
 def learned_with_cards(study, day: str) -> Engine:
     """一道题从开始到闭环，卡片凑够核心题的下限。"""
     engine = on(study, day)
     engine.begin("DB-06")
     for index in range(8):
         add_card(engine, f"机制{index}")
+    recite(engine)
     engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], minutes=110, checks=CHECKS_OK)
     return engine
 
@@ -325,6 +337,7 @@ def test_hint_free_close_is_independent_but_still_retested(study) -> None:
     engine.begin("DB-06")
     for index in range(8):
         add_card(engine, f"机制{index}")
+    recite(engine)
     result = engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
     assert result["result"] == "独立回答"
     assert [item["question"] for item in on(study, "2026-11-26").status()["queue"]["queue"]] == ["DB-06"]
@@ -338,7 +351,7 @@ def test_close_lists_every_gap_and_writes_nothing(study) -> None:
         engine.close("DB-06", skeleton_ok=True, next_point="重点：溢出细节", nodes=[], checks={})
     assert caught.value.code == "CLOSE_GATE"
     assert [gap["item"] for gap in caught.value.details["gaps"]] == [
-        "history 回顾", "画板审计", "闪卡检查", "卡片数", "节点", "下一复测点",
+        "history 回顾", "画板审计", "闪卡检查", "卡片数", "节点", "下一复测点", "收尾复述",
     ]
     assert events(study) == MAP_EVENTS + 1
     assert engine.question("DB-06")["status"] == "进行中"
@@ -394,9 +407,275 @@ def test_relearn_needs_attribution_with_a_fresh_card_and_blocks_the_domain(study
         engine.begin("DB-08")
     assert caught.value.code == "RELEARN_BLOCKS_DOMAIN"
     engine.verdict("DB-06", "主问", "正确")
+    recite(engine)
     closed = engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
     assert closed["question"]["fail_streak"] == 0
     assert engine.begin("DB-08")["question"]["status"] == "进行中", "重学闭环之后，同领域的题可以开始"
+
+
+def test_recite_keeps_the_spoken_answer_and_gates_the_close(study) -> None:
+    """收尾复述：原话与逐句批改留在事件里，状态只记轮次与结论；没复述不能闭环，可以复述好几次。"""
+    complete_map(study)
+    engine = on(study, "2026-11-25")
+    engine.begin("DB-06")
+    for index in range(8):
+        add_card(engine, f"机制{index}")
+    with pytest.raises(EngineError) as caught:
+        engine.close("DB-06", skeleton_ok=False, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
+    assert [gap["item"] for gap in caught.value.details["gaps"]] == ["收尾复述"]
+
+    first = recite(engine, passed=False, note="取舍没说")
+    assert first["recital"] == {
+        "attempt": 1, "day": "2026-11-25", "seq": MAP_EVENTS + 18, "round": 1, "verdict": "部分正确", "passed": False, "backfill": False,
+    }
+    assert first["recital"]["seq"] == events(study)
+    assert "没通过" in first["next"]
+    # 最后一次没过，骨架就不能报通过。
+    with pytest.raises(EngineError) as caught:
+        engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
+    assert caught.value.code == "CLOSE_GATE" and "skeleton_ok" in caught.value.details["gaps"][0]["missing"][0]
+
+    recite(engine, passed=True)
+    result = engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
+    assert result["result"] == "独立回答"
+    assert [item["round"] for item in result["question"]["attempt"]["recitals"]] == [1, 2]
+    assert result["question"]["attempt"]["recitals"][-1]["passed"] is True
+
+    kept = [record for record in jsonio.read_jsonl(study / "events.jsonl") if record["type"] == "question.recite"]
+    assert [record["data"]["passed"] for record in kept] == [False, True]
+    assert kept[0]["data"]["answer"] == SPOKEN and kept[0]["data"]["note"] == "取舍没说"
+    assert kept[0]["data"]["corrections"] == [{"quote": "一行记录分四段", "verdict": "正确", "note": "顺序对"}]
+    assert SPOKEN not in (study / "state.json").read_text(encoding="utf-8"), "原话不进状态快照"
+    assert on(study, "2026-11-26").status()["days"] == ["2026-11-25"], "复述记在已经开始的那一天"
+
+
+def test_recite_is_validated_and_can_backfill_a_closed_attempt(study) -> None:
+    """复述的原话、判定、逐句批改都要合规；补录给已经闭环的学习追记，不改那次的结果，也不算新的学习活动。"""
+    complete_map(study)
+    learned_with_cards(study, "2026-11-25")
+    engine = on(study, "2026-11-26")
+    with pytest.raises(EngineError) as caught:
+        engine.recite("DB-06", answer=SPOKEN, verdict="正确", passed=True, corrections=[{"quote": "x", "verdict": "正确", "note": "对"}])
+    assert caught.value.code == "INVALID_STATE", "闭环之后不能按正常复述记"
+
+    backfilled = recite(engine, backfill=True, attempt=1, day="2026-11-25", at="2026-11-25T16:20:00+08:00")
+    assert backfilled["recital"] == {
+        "attempt": 1, "day": "2026-11-25", "seq": events(study), "round": 2, "verdict": "正确", "passed": True, "backfill": True,
+    }
+    assert backfilled["recital"]["seq"] == MAP_EVENTS + 20
+    question = engine.question("DB-06")
+    assert question["status"] == "待复测" and question["attempt"]["result"] == "独立回答", "补录不改那次学习的结果"
+    assert on(study, "2026-11-27", checkin_days=[]).status()["days"] == ["2026-11-25"]
+    # 补录落在一个本来没有学习记录的日子，也不会把那天算成学习日。
+    recite(engine, backfill=True, attempt=1, day="2026-11-24")
+    assert on(study, "2026-11-27", checkin_days=[]).status()["days"] == ["2026-11-25"]
+
+    # 收尾之后补录：当天的收尾记录不能被当成「又继续学」。
+    engine.wrap_up(note="今天到这里")
+    assert engine.status()["wrapped_up"] is True
+    recite(engine, backfill=True, attempt=1, day="2026-11-26")
+    assert engine.status()["wrapped_up"] is True
+
+    for bad in (
+        {"attempt": None}, {"attempt": 3}, {"attempt": True},
+        {"day": "2026-11-31"}, {"at": "2026-11-25T16:20:00"}, {"day": "2026-11-25", "at": "不是时间"},
+    ):
+        with pytest.raises(EngineError) as caught:
+            recite(engine, backfill=True, **bad)
+        assert caught.value.code == "BAD_EVENT"
+    with pytest.raises(EngineError) as caught:
+        recite(engine, day="2026-11-25")
+    assert caught.value.code == "BAD_EVENT", "不补录不能指定学习日"
+
+
+def test_recite_rejects_malformed_input(study) -> None:
+    """复述的原话、判定、结论、逐句批改都要合规；被拒的复述一条事件都不写。"""
+    complete_map(study)
+    engine = on(study, "2026-11-25")
+    engine.begin("DB-06")
+    for answer, verdict, passed, corrections, code in (
+        ("", "正确", True, [{"quote": "x", "verdict": "正确", "note": "对"}], "BAD_EVENT"),
+        (SPOKEN, "对", True, [{"quote": "x", "verdict": "正确", "note": "对"}], "VOCAB"),
+        (SPOKEN, "错误", True, [{"quote": "x", "verdict": "错误", "note": "错"}], "BAD_EVENT"),
+        (SPOKEN, "错误", False, [], "BAD_EVENT"),
+        (SPOKEN, "正确", True, [{"quote": "", "verdict": "正确", "note": "对"}], "BAD_EVENT"),
+        (SPOKEN, "正确", True, [{"quote": "x", "verdict": "正确", "note": ""}], "BAD_EVENT"),
+        (SPOKEN, "正确", True, [{"quote": "x", "verdict": "对", "note": "对"}], "VOCAB"),
+        (SPOKEN, "正确", "是", [{"quote": "x", "verdict": "正确", "note": "对"}], "BAD_EVENT"),
+    ):
+        before = events(study)
+        with pytest.raises(EngineError) as caught:
+            engine.recite("DB-06", answer=answer, verdict=verdict, passed=passed, corrections=corrections)
+        assert caught.value.code == code
+        assert events(study) == before, "被拒的复述一条事件都不写"
+    assert engine.question("DB-06")["attempt"]["recitals"] == []
+
+
+def test_annotate_adds_the_spoken_answer_to_an_earlier_verdict(study) -> None:
+    """补录原话：给已有的判定补上当时问了什么、学员怎么答的。不改状态，同一条可以再补，后补的盖先补的。"""
+    complete_map(study)
+    engine = on(study, "2026-11-25")
+    engine.begin("DB-06")
+    recorded = engine.verdict("DB-06", "追问", "部分正确", point="varchar 上限", reason="没取整", ask="varchar(n) 的 n 最大是多少？", answer="两万多吧")
+    assert recorded["question"]["attempt"]["verdicts"][0] == {
+        "day": "2026-11-25", "kind": "追问", "point": "varchar 上限", "verdict": "部分正确", "reason": "没取整",
+    }, "原话不进状态"
+    target = jsonio.read_jsonl(study / "events.jsonl")[-1]["seq"]
+    assert jsonio.read_jsonl(study / "events.jsonl")[-1]["data"]["ask"] == "varchar(n) 的 n 最大是多少？"
+
+    for bad in (
+        {"target": 999999}, {"target": "1"}, {"target": True},
+        {"target": MAP_EVENTS, "ask": "问", "answer": "答"}, {"target": target},
+        {"target": target, "ask": " ", "answer": ""}, {"target": target, "answer": "答", "index": 0},
+    ):
+        before = events(study)
+        with pytest.raises(EngineError) as caught:
+            engine.annotate("DB-06", **bad)
+        assert caught.value.code in ("BAD_EVENT", "NOT_FOUND")
+        assert events(study) == before
+
+    state = engine.state()
+    first = engine.annotate("DB-06", target=target, ask="varchar(n) 的 n 最大是多少？", answer="两万多吧")
+    assert first["annotated"] == {"seq": target, "type": "question.verdict", "day": "2026-11-25"}
+    engine.annotate("DB-06", target=target, answer="大概是两万多个字符")
+    after = engine.state()
+    assert {key: value for key, value in after.items() if key != "seq"} == {key: value for key, value in state.items() if key != "seq"}, "补录只多出事件，不改状态"
+    records = [record for record in jsonio.read_jsonl(study / "events.jsonl") if record["type"] == "question.annotate"]
+    assert [record["data"]["answer"] for record in records] == ["两万多吧", "大概是两万多个字符"]
+    assert all(record["day"] == "2026-11-25" for record in records), "补录跟那条判定记在同一天"
+
+    # 复测事件带好几条判定，要用 index 指明补的是哪一条。
+    for index in range(8):
+        add_card(engine, f"机制{index}")
+    recite(engine)
+    engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
+    on(study, "2026-11-26").retest("DB-06", verdicts=[
+        {"kind": "主问", "verdict": "正确"}, {"kind": "追问", "verdict": "正确", "point": "溢出页"},
+    ], done=True)
+    multi = jsonio.read_jsonl(study / "events.jsonl")[-1]["seq"]
+    with pytest.raises(EngineError) as caught:
+        engine.annotate("DB-06", target=multi, answer="答")
+    assert caught.value.code == "BAD_EVENT" and caught.value.details["count"] == 2
+    done = engine.annotate("DB-06", target=multi, index=1, ask="行溢出怎么处理？", answer="留 20 字节指针")
+    assert done["annotated"] == {"seq": multi, "type": "question.retest", "day": "2026-11-26"}
+    last = jsonio.read_jsonl(study / "events.jsonl")[-1]["data"]
+    assert last == {"question": "DB-06", "target": multi, "ask": "行溢出怎么处理？", "answer": "留 20 字节指针", "index": 1}
+    # 指明了 index 的补录记在复测那天，不是补录这一刻。
+    assert jsonio.read_jsonl(study / "events.jsonl")[-1]["day"] == "2026-11-26"
+
+
+def test_notebook_marks_hides_and_revises_records_without_touching_the_state(study) -> None:
+    """笔记本标注：打标记、隐藏、改文字都是往后追加事件；学习状态一点不变，也不多算学习日。"""
+    complete_map(study)
+    engine = on(study, "2026-11-25")
+    engine.begin("DB-06")
+    engine.verdict("DB-06", "追问", "部分正确", point="varchar 上限", reason="没取整", ask="varchar(n) 的 n 最大是多少？", answer="两万多吧")
+    verdict_seq = events(study)
+    recite(engine)
+    recital_seq = events(study)
+    for index in range(8):
+        add_card(engine, f"机制{index}")
+    engine.close("DB-06", skeleton_ok=True, next_point=ASKABLE, nodes=[ROW], checks=CHECKS_OK)
+    before = engine.state()
+
+    # 整道题不带 target；单条记录用自己的事件序号。标记去空白、去重。
+    marked = on(study, "2026-11-27").notebook_mark(question_id="DB-06", marks=["重点", " 面试前再看 ", "重点", ""])
+    assert marked["record"] == {"question": "DB-06"} and marked["marks"] == ["重点", "面试前再看"]
+    assert engine.notebook_mark(target=verdict_seq, question_id="DB-06", marks=["易错"])["record"] == {
+        "seq": verdict_seq, "type": "question.verdict",
+    }
+    hidden = engine.notebook_hide(target=recital_seq, question_id="DB-06")
+    assert hidden["record"] == {"seq": recital_seq, "type": "question.recite"} and hidden["hidden"] is True
+    revised = engine.notebook_revise(target=verdict_seq, question_id="DB-06", field="answer", text="65535 个字符")
+    assert revised["restored"] is False and revised["field"] == "answer"
+    engine.notebook_revise(target=recital_seq, question_id="DB-06", field="corrections.0.note", text="顺序对，但没提记录头")
+    assert engine.notebook_revise(target=verdict_seq, question_id="DB-06", field="answer")["restored"] is True, "text 留空是恢复原文"
+    assert engine.notebook_hide(target=recital_seq, question_id="DB-06", hidden=False)["hidden"] is False
+
+    notes = [record for record in jsonio.read_jsonl(study / "events.jsonl") if record["type"].startswith("notebook.")]
+    assert [(record["type"], record["data"]) for record in notes] == [
+        ("notebook.mark", {"question": "DB-06", "marks": ["重点", "面试前再看"]}),
+        ("notebook.mark", {"question": "DB-06", "target": verdict_seq, "marks": ["易错"]}),
+        ("notebook.hide", {"question": "DB-06", "target": recital_seq, "hidden": True}),
+        ("notebook.revise", {"question": "DB-06", "target": verdict_seq, "field": "answer", "text": "65535 个字符"}),
+        ("notebook.revise", {"question": "DB-06", "target": recital_seq, "field": "corrections.0.note", "text": "顺序对，但没提记录头"}),
+        ("notebook.revise", {"question": "DB-06", "target": verdict_seq, "field": "answer", "restore": True}),
+        ("notebook.hide", {"question": "DB-06", "target": recital_seq, "hidden": False}),
+    ]
+    assert notes[0]["day"] == "2026-11-27", "标注整道题记在标注的这一天"
+    assert all(record["day"] == "2026-11-25" for record in notes[1:]), "标注一条记录记在那条记录所在的学习日"
+
+    after = engine.state()
+    assert {key: value for key, value in after.items() if key != "seq"} == {key: value for key, value in before.items() if key != "seq"}, "标注只多出事件，不改状态"
+    assert on(study, "2026-11-28", checkin_days=[]).status()["days"] == ["2026-11-25"], "标注不算学习活动，不多出学习日"
+    # 收尾之后标注：不能被当成「又继续学」。
+    engine.wrap_up(note="今天到这里")
+    wrap_seq = events(study)
+    assert engine.status()["wrapped_up"] is True
+    engine.notebook_hide(question_id="DB-06")
+    assert engine.status()["wrapped_up"] is True
+
+    # 复测事件一条带好几条判定，要用 index 指明；当天收尾备注不属于某道题，不带题号。
+    on(study, "2026-11-26").retest("DB-06", verdicts=[
+        {"kind": "主问", "verdict": "正确"}, {"kind": "追问", "verdict": "正确", "point": "溢出页"},
+    ], done=True)
+    multi = events(study)
+    done = on(study, "2026-11-28").notebook_revise(target=multi, question_id="DB-06", index=1, field="answer", text="留 20 字节指针")
+    assert done["record"] == {"seq": multi, "type": "question.retest", "index": 1}
+    assert jsonio.read_jsonl(study / "events.jsonl")[-1]["data"] == {
+        "question": "DB-06", "target": multi, "index": 1, "field": "answer", "text": "留 20 字节指针",
+    }
+    note = on(study, "2026-11-28").notebook_revise(target=wrap_seq, field="note", text="今天到这里，明天复测")
+    assert note["record"] == {"seq": wrap_seq, "type": "session.wrap_up"}
+    last = jsonio.read_jsonl(study / "events.jsonl")[-1]
+    assert last["data"] == {"question": "", "target": wrap_seq, "field": "note", "text": "今天到这里，明天复测"}
+    assert last["day"] == "2026-11-25"
+
+    late = on(study, "2026-11-28")
+    for bad in (
+        {"marks": ["重点"]},                                                   # 整道题和单条记录都没指明
+        {"question_id": "DB-08", "marks": ["重点"]},                           # 这道题还没学过
+        {"question_id": "DB-06", "target": 999999, "marks": ["重点"]},
+        {"question_id": "DB-06", "target": MAP_EVENTS, "marks": ["重点"]},      # 地图事件不是学习记录
+        {"question_id": "DB-06", "target": "1", "marks": ["重点"]},
+        {"question_id": "DB-06", "target": True, "marks": ["重点"]},
+        {"target": verdict_seq, "marks": ["重点"]},                            # 没给题号
+        {"question_id": "DB-08", "target": verdict_seq, "marks": ["重点"]},    # 不是这道题的记录
+        {"question_id": "DB-06", "target": verdict_seq, "index": 0, "marks": ["重点"]},
+        {"question_id": "DB-06", "target": multi, "marks": ["重点"]},          # 复测没给 index
+        {"question_id": "DB-06", "target": multi, "index": 2, "marks": ["重点"]},
+        {"question_id": "DB-06", "target": wrap_seq, "marks": ["重点"]},       # 当天备注不属于某道题
+        {"question_id": "DB-06", "marks": "重点"},
+        {"question_id": "DB-06", "marks": [1]},
+        {"question_id": "DB-06", "marks": ["一二三四五六七八九十十一十二三"]},
+        {"question_id": "DB-06", "marks": ["重\n点"]},
+        {"question_id": "DB-06", "marks": list("abcdefg")},
+    ):
+        count = events(study)
+        with pytest.raises(EngineError) as caught:
+            late.notebook_mark(**bad)
+        assert caught.value.code in ("BAD_EVENT", "NOT_FOUND"), bad
+        assert events(study) == count, f"被拒的标注一条事件都不写：{bad}"
+    count = events(study)
+    with pytest.raises(EngineError) as caught:
+        late.notebook_hide(question_id="DB-06", hidden="yes")
+    assert caught.value.code == "BAD_EVENT" and events(study) == count
+    for bad in (
+        {"question_id": "DB-06", "field": "answer", "text": "改"},                     # 没指明哪条记录
+        {"target": verdict_seq, "question_id": "DB-06", "field": "", "text": "改"},
+        {"target": verdict_seq, "question_id": "DB-06", "field": "verdict", "text": "正确"},   # 判定的档位不能改
+        {"target": verdict_seq, "question_id": "DB-06", "field": "passed", "text": "true"},
+        {"target": recital_seq, "question_id": "DB-06", "field": "reason", "text": "改"},
+        {"target": recital_seq, "question_id": "DB-06", "field": "corrections.5.note", "text": "改"},
+        {"target": verdict_seq, "question_id": "DB-06", "field": "corrections.0.note", "text": "改"},  # 只有收尾复述有逐句批改
+        {"target": multi, "question_id": "DB-06", "field": "answer", "text": "改"},    # 复测没给 index
+        {"target": wrap_seq, "question_id": "DB-06", "field": "note", "text": "改"},
+        {"target": verdict_seq, "question_id": "DB-06", "field": "answer", "text": "字" * (NOTEBOOK_TEXT_LIMIT + 1)},
+    ):
+        with pytest.raises(EngineError) as caught:
+            late.notebook_revise(**bad)
+        assert caught.value.code in ("BAD_EVENT", "NOT_FOUND"), bad
+        assert events(study) == count, f"被拒的修订一条事件都不写：{bad}"
 
 
 def test_second_question_waits_for_the_graph(study) -> None:

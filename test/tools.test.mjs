@@ -15,7 +15,7 @@ const needsStudy = STUDY_ROOT === undefined && '没有设 POPLAR_STUDY_ROOT，�
 /** 一个动作对应一条命令的工具。 */
 const SINGLE = {
   study_ping: 'ping', study_status: 'status', study_pick: 'pick', study_question: 'question', study_begin: 'begin',
-  study_verdict: 'verdict', study_hint: 'hint', study_retest: 'retest', study_revert: 'revert',
+  study_verdict: 'verdict', study_hint: 'hint', study_recite: 'recite', study_retest: 'retest', study_revert: 'revert',
   study_pause: 'question_pause', study_resume: 'question_resume',
   study_attribution: 'attribution', study_pass_noncore: 'pass_noncore', study_graph_check: 'graph_check',
   study_map_section: 'map_section', study_wrap_up: 'wrap_up',
@@ -36,6 +36,11 @@ const ACTIONS = {
   study_map_check: { check: 'map_check', map: 'curriculum_map' },
 }
 
+const CORRECTIONS = [
+  { quote: '一行记录分四段', verdict: '正确', note: '顺序和 COMPACT 一致。' },
+  { quote: 'NULL 位图固定 1 字节', verdict: '错误', note: '按可空列数每列 1 位，不固定。' },
+]
+
 /** 每个工具的每个动作，把能带的参数都带上。用来核对「只带这个动作要的参数」和「参数名门面都认识」。 */
 const FULL = {
   study_ping: { '': { echo: 'x' } },
@@ -45,9 +50,17 @@ const FULL = {
   study_begin: { '': { question_id: 'DB-06', extra: 1 } },
   study_pause: { '': { question_id: 'DB-06', mode: 'learn', next_point: '从追问二继续。' } },
   study_resume: { '': { question_id: 'DB-06', mode: 'learn' } },
-  study_verdict: { '': { question_id: 'DB-06', kind: '追问', verdict: '正确', point: '取舍', reason: '对' } },
+  study_verdict: { '': { question_id: 'DB-06', kind: '追问', verdict: '正确', point: '取舍', reason: '对', ask: '代价是什么？', answer: '页内整理更频繁。' } },
   study_hint: { '': { question_id: 'DB-06', level: '策略性', note: '提示' } },
-  study_retest: { '': { question_id: 'DB-06', verdicts: [{ kind: '主问', verdict: '正确', point: '', reason: '' }], done: true, next_point: 'x', variation: 'y', defer: false, note: 'z' } },
+  study_recite: {
+    '': { question_id: 'DB-06', answer: '分四段，记录头是锚点。', verdict: '部分正确', passed: false, corrections: CORRECTIONS, ask: '请口述作答骨架', note: '取舍没说' },
+  },
+  study_retest: {
+    '': {
+      question_id: 'DB-06', verdicts: [{ kind: '主问', verdict: '正确', point: '', reason: '', ask: '代价是什么？', answer: '页内整理更频繁。' }],
+      done: true, next_point: 'x', variation: 'y', defer: false, note: 'z',
+    },
+  },
   study_revert: { '': { question_id: 'DB-06', reason: '费曼', note: 'n' } },
   study_attribution: { '': { question_id: 'DB-06', analysis: { why: 'x' }, card_ids: ['c1'] } },
   study_pass_noncore: { '': { question_id: 'DB-05', note: 'n' } },
@@ -94,12 +107,17 @@ const FULL = {
 /** 命令行门面认识的全部命令（学习库 `_ai/tutor/engine_cli.py` 的 `COMMANDS`）。带真实学习库的用例会和真清单比对。 */
 const FACADE_COMMANDS = [
   'status', 'snapshot', 'pick', 'question', 'graph_check', 'map_check', 'map_summary', 'map_section', 'curriculum_map',
-  'begin', 'verdict', 'hint', 'close', 'retest', 'question_pause', 'question_resume', 'revert', 'attribution', 'pass_noncore',
+  'begin', 'verdict', 'hint', 'recite', 'close', 'retest', 'question_pause', 'question_resume', 'revert', 'attribution', 'pass_noncore',
   'node_create', 'node_update', 'bind', 'edge_add', 'edge_remove', 'breakpoint_add', 'breakpoint_clear', 'exempt',
   'card_add', 'card_revise',
   'map_initialize', 'map_submit', 'map_discuss', 'map_review', 'map_confirm', 'map_propose', 'map_change_confirm', 'map_drop_proposal',
   'wrap_up',
-  'ping', 'bank_build', 'check', 'views_apply', 'close_check', 'migrate', 'srs_grade',
+  'ping', 'bank_build', 'check', 'views_apply', 'close_check', 'migrate',
+  // 复习、日历、笔记本是界面用的命令，走 HTTP 路由，不做成工具。笔记本上的标注（打标记、隐藏、改文字）同理。
+  'srs_review', 'srs_grade', 'srs_recover', 'calendar', 'calendar_day', 'notebook', 'notebook_entry',
+  'notebook_mark', 'notebook_hide', 'notebook_revise',
+  // 补录原话只给迁移和回填脚本用。
+  'annotate',
 ]
 
 /** 造一份工具表，并记下每次转调。 */
@@ -132,14 +150,15 @@ function everything() {
   return Promise.all(plan.map((item) => run(item.name, item.args).then(() => ({ ...item, ...calls[plan.indexOf(item)] }))))
 }
 
-test('清单：24 个工具，名字唯一、说明不空、输出是引擎协议的形状，参数按 defineTool 的 DSL 写', () => {
+test('清单：26 个工具，名字唯一、说明不空、输出是引擎协议的形状，参数按 defineTool 的 DSL 写', () => {
   const { byName } = setup()
   assert.deepEqual([...byName.keys()], [...TOOL_NAMES])
-  assert.equal(byName.size, 24)
+  assert.equal(byName.size, 26)
   assert.equal(new Set(TOOL_NAMES).size, TOOL_NAMES.length)
-  // 主文档第 3 节工具表里的工具都在（study_check_ui 等 genui 的白名单定了再接），另有 study_ping、study_question、study_wrap_up。
+  // 主文档第 3 节工具表里的工具都在（study_check_ui 等 genui 的白名单定了再接），另有 study_ping、study_question、study_recite、study_wrap_up。
   for (const name of [
-    'study_status', 'study_pick', 'study_begin', 'study_verdict', 'study_hint', 'study_close', 'study_retest', 'study_revert', 'study_pause', 'study_resume',
+    'study_status', 'study_pick', 'study_begin', 'study_verdict', 'study_hint', 'study_recite', 'study_close', 'study_retest', 'study_revert',
+    'study_pause', 'study_resume', 'study_learning_review',
     'study_attribution', 'study_node', 'study_edge', 'study_breakpoint', 'study_graph_check', 'study_map_section', 'study_map_submit',
     'study_map_confirm', 'study_map_check', 'study_card', 'study_pass_noncore', 'study_ping', 'study_question', 'study_wrap_up',
   ]) assert.ok(byName.has(name), name)
@@ -153,7 +172,20 @@ test('清单：24 个工具，名字唯一、说明不空、输出是引擎协�
       if (schema.enum !== undefined) assert.equal(key, 'action', `${definition.name}.${key}：enum 只用在 action 上`)
     }
   }
-  assert.deepEqual([...RECORDING_TOOLS], ['study_verdict', 'study_hint', 'study_retest'])
+  // 收尾复述的逐句批改必须带：它是「问题拆解」的全部内容，少了这一次复述就无从回看。
+  const recite = byName.get('study_recite').parameters
+  assert.equal(recite.corrections.required, true)
+  assert.deepEqual(
+    Object.entries(recite.corrections.items.properties).map(([key, schema]) => [key, schema.required === true]),
+    [['quote', true], ['verdict', true], ['note', true]],
+  )
+  // 判定与复测的原话是可选参数：门面那边就是可选的，旧记录没有原话也照常列出。
+  const spokenWordsStayOptional = (properties, where) => {
+    for (const key of ['ask', 'answer']) assert.notEqual(properties[key]?.required, true, `${where}.${key} 不该设成必填`)
+  }
+  spokenWordsStayOptional(byName.get('study_verdict').parameters, 'study_verdict')
+  spokenWordsStayOptional(byName.get('study_retest').parameters.verdicts.items.properties, 'study_retest.verdicts')
+  assert.deepEqual([...RECORDING_TOOLS], ['study_verdict', 'study_hint', 'study_retest', 'study_recite'])
 })
 
 test('每个工具的每个动作转调的命令，和每个动作交给命令行的参数', async () => {
@@ -170,6 +202,7 @@ test('每个工具的每个动作转调的命令，和每个动作交给命令�
   assert.deepEqual(inputOf('study_status', ''), { extra: 1 })
   assert.deepEqual(inputOf('study_verdict', ''), FULL.study_verdict[''])
   assert.deepEqual(inputOf('study_retest', ''), FULL.study_retest[''])
+  assert.deepEqual(inputOf('study_recite', ''), FULL.study_recite[''], '口述原话与逐句批改原样交给命令行')
   // 整理参数的工具：只带这个动作要的字段。
   assert.deepEqual(inputOf('study_close', 'commit'), FULL.study_close.commit)
   assert.deepEqual(inputOf('study_close', 'check'), { question_id: 'DB-06', archive: 'history/x' })
@@ -243,7 +276,10 @@ test('调用已经取消：不转调，把取消照原样抛出', async () => {
 test('只用到命令行认识的命令；迁移、重写视图这些运维命令不做成工具', async () => {
   const used = new Set((await everything()).map((item) => item.command))
   for (const command of used) assert.ok(FACADE_COMMANDS.includes(command), `门面没有 ${command} 这个命令`)
-  for (const command of ['migrate', 'views_apply', 'bank_build', 'check', 'snapshot', 'map_summary', 'srs_grade']) {
+  for (const command of [
+    'migrate', 'views_apply', 'bank_build', 'check', 'snapshot', 'map_summary', 'annotate',
+    'srs_review', 'srs_grade', 'srs_recover', 'calendar', 'calendar_day', 'notebook', 'notebook_entry',
+  ]) {
     assert.ok(!used.has(command), `${command} 不该做成工具`)
   }
 })

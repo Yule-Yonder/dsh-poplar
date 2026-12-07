@@ -77,6 +77,7 @@ STATE_SCHEMA = 2
 RELEARN_AFTER = 3
 
 #: 算学习日的事件。暂存和恢复只挪动续接位置，直到记录新学习内容才增加学习日。
+#: 补录原话不算：它只是给已有的判定补上当时的话，那一天早就算过学习日。
 LEARNING_EVENTS = frozenset(
     {
         EventType.QUESTION_BEGIN,
@@ -84,6 +85,7 @@ LEARNING_EVENTS = frozenset(
         EventType.QUESTION_HINT,
         EventType.QUESTION_CLOSE,
         EventType.QUESTION_RETEST,
+        EventType.QUESTION_RECITE,
         EventType.QUESTION_REVERT,
         EventType.QUESTION_ATTRIBUTION,
         EventType.QUESTION_PASS_NONCORE,
@@ -274,7 +276,7 @@ def replay(events: Iterable[Event], *, checkin_days: Iterable[str] = ()) -> dict
                 event=event.type,
             ) from error
         state["seq"] = event.seq
-        if event.type in LEARNING_EVENTS:
+        if event.type in LEARNING_EVENTS and event.data.get("backfill") is not True:
             _add_day(state, event.day)
     return state
 
@@ -290,12 +292,13 @@ def step(state: dict[str, Any], event: Event) -> None:
     """把一条事件应用到状态上。先校验前置条件，不满足抛 ``EngineError``，状态不变。"""
     handler = _HANDLERS.get(event.type)
     if handler is None:
-        return  # 界面校验、复习评分：各自的模块管。
+        return  # 界面校验、复习评分、补录原话：各自的模块管。
     try:
         handler(state, event)
     except VocabError as error:
         raise EngineError(Code.VOCAB, str(error), vocab=error.vocab, allowed=error.allowed) from error
-    if event.type in LEARNING_EVENTS and event.type != EventType.SESSION_WRAP_UP:
+    # 补录的收尾复述是对以前那次学习的追记，不算「收尾之后又继续学」，不改当天收尾记录的接续标记。
+    if event.type in LEARNING_EVENTS and event.type != EventType.SESSION_WRAP_UP and event.data.get("backfill") is not True:
         _reopen(state, event)
 
 
@@ -476,7 +479,7 @@ def _on_begin(state: dict[str, Any], event: Event) -> None:
     question["tier"] = tier
     question["domain"] = domain
     question["relearning"] = previous == QuestionStatus.RELEARN
-    question["attempts"].append({"start_day": event.day, "verdicts": [], "hints": [], "closed": False})
+    question["attempts"].append({"start_day": event.day, "verdicts": [], "hints": [], "recitals": [], "closed": False})
 
 
 def _verdict_record(item: object, day: str) -> dict[str, Any]:
@@ -512,6 +515,63 @@ def _on_hint(state: dict[str, Any], event: Event) -> None:
         "day": event.day,
         "level": HintLevel.normalize(data.get("level")),
         "note": note.strip() if isinstance(note, str) else "",
+    })
+
+
+def correction_records(raw: object, question_id: str) -> list[dict[str, Any]]:
+    """逐句批改：每条是学员的一句原话、它的判定、批改。至少一条，否则口述对过没有对过无从回看。"""
+    if not isinstance(raw, list) or raw == []:
+        raise EngineError(Code.BAD_EVENT, "收尾复述至少要带一条逐句批改", question=question_id)
+    records: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise EngineError(Code.BAD_EVENT, "每条逐句批改必须是一个对象", question=question_id)
+        quote = item.get("quote")
+        note = item.get("note")
+        if not isinstance(quote, str) or quote.strip() == "" or not isinstance(note, str) or note.strip() == "":
+            raise EngineError(
+                Code.BAD_EVENT, "每条逐句批改要带 quote（学员的原句）和 note（批改）", question=question_id,
+            )
+        records.append({"quote": quote.strip(), "verdict": Verdict.normalize(item.get("verdict")), "note": note.strip()})
+    return records
+
+
+def _on_recite(state: dict[str, Any], event: Event) -> None:
+    """收尾复述。口述原话和逐句批改留在事件里，状态只记每次的轮次与结论。
+
+    ``backfill`` 是给已经闭环的学习追记复述（历史回填）：要指明补到第几次学习，
+    不改那次学习的结果。不带它就是闭环之前的正常复述，只能记在正在进行的那次学习上。
+    """
+    data = event.data
+    backfill = data.get("backfill") is True
+    question = _question(state, data.get("question"))
+    question_id = question["id"]
+    answer = data.get("answer")
+    if not isinstance(answer, str) or answer.strip() == "":
+        raise EngineError(Code.BAD_EVENT, "收尾复述要带 answer（学员口述的原话）", question=question_id)
+    verdict = Verdict.normalize(data.get("verdict"))
+    passed = _flag(data.get("passed"), "复述是否通过")
+    if passed and verdict == Verdict.WRONG:
+        raise EngineError(Code.BAD_EVENT, "判成「错误」的复述不能算通过", question=question_id)
+    correction_records(data.get("corrections"), question_id)
+    if backfill:
+        index = data.get("attempt")
+        if isinstance(index, bool) or not isinstance(index, int) or not 1 <= index <= len(question["attempts"]):
+            raise EngineError(
+                Code.BAD_EVENT, "补录收尾复述要带 attempt：补到第几次学习（从 1 起）", question=question_id,
+            )
+        attempt = question["attempts"][index - 1]
+    else:
+        require_not_paused(_question_in(state, question_id, QuestionStatus.ACTIVE))
+        attempt = question["attempts"][-1]
+    recitals = attempt.setdefault("recitals", [])
+    recitals.append({
+        "day": event.day,
+        "seq": event.seq,
+        "round": len(recitals) + 1,
+        "verdict": verdict,
+        "passed": passed,
+        "backfill": backfill,
     })
 
 
@@ -1227,6 +1287,7 @@ _HANDLERS = {
     EventType.QUESTION_HINT: _on_hint,
     EventType.QUESTION_CLOSE: _on_close,
     EventType.QUESTION_RETEST: _on_retest,
+    EventType.QUESTION_RECITE: _on_recite,
     EventType.QUESTION_PAUSE: _on_pause,
     EventType.QUESTION_RESUME: _on_resume,
     EventType.QUESTION_REVERT: _on_revert,

@@ -1,6 +1,6 @@
 {
   "name": "dsh-poplar",
-  "version": "0.9.5",
+  "version": "0.13.0",
   "description": "白杨 Poplar：dsh 学习引擎。先扎根，后成林。",
   "private": true,
   "type": "module",

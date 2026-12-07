@@ -12,7 +12,8 @@
 .poplar-controls-bar { gap: 6px 14px; min-height: 0; margin: 6px 0 8px; }
 .poplar-controls .poplar-dock-tools { gap: 8px; }
 .poplar-controls .poplar-dock-tool { min-height: 32px; padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-bg); box-shadow: 0 1px 3px #253f2810; }
-.poplar-dock-tool:hover, .poplar-dock-tool[aria-expanded='true'] { color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-soft); }
+.poplar-controls .poplar-dock-tool:disabled { color: var(--dock-muted); border-color: transparent; background: transparent; box-shadow: none; }
+.poplar-dock-tool:hover:not(:disabled), .poplar-dock-tool[aria-expanded='true'] { color: var(--dock-text); border-color: var(--dock-border); background: var(--dock-soft); }
 .poplar-tool-icon { color: light-dark(#647c4e, #b2c99f); }
 .poplar-dock-task-label { border: 1px solid var(--dock-border); background: var(--dock-soft); }
 .poplar-dock-task-action { color: light-dark(#526b42, #b8d1a9); }

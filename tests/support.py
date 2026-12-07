@@ -45,6 +45,26 @@ class Script:
     def hint(self, question: str = "DB-06", day: str | None = None, *, level: str = "策略性", note: str = "往左倒着读") -> Event:
         return self.add(EventType.QUESTION_HINT, day, question=question, level=level, note=note)
 
+    def recite(
+        self,
+        question: str = "DB-06",
+        day: str | None = None,
+        *,
+        passed: bool = True,
+        answer: str = "一行记录分四段：变长长度列表、NULL 位图、记录头、真实数据。",
+        backfill: bool = False,
+        attempt: int | None = None,
+    ) -> Event:
+        """一次收尾复述。``backfill`` 是给已经闭环的学习追记，``attempt`` 指明补到第几次学习。"""
+        data: dict[str, Any] = {
+            "question": question, "answer": answer, "verdict": "正确" if passed else "部分正确", "passed": passed,
+            "corrections": [{"quote": answer[:8], "verdict": "正确" if passed else "部分正确", "note": "顺序对" if passed else "漏了取舍"}],
+        }
+        if backfill:
+            data["backfill"] = True
+            data["attempt"] = attempt or 1
+        return self.add(EventType.QUESTION_RECITE, day, **data)
+
     def close(
         self,
         question: str = "DB-06",
